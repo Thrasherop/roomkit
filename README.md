@@ -1,6 +1,6 @@
 # Room kit
 
-What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.5.0.
+What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.6.0.
 
 - `web/kit.js` the page's side: cursor, menu, loading, information, sound, touch controls
 - `web/room.js` starts a Godot room in a page and connects it; `web/live.js` shows a light game running on a screen
@@ -46,5 +46,7 @@ if (window.roomkit) {
 ```
 
 ## For a room
+
+If the page shows something else over the room, such as a viewer of its own, `const back = kit.outside()` hands it the mouse and stops drawing the room; `back()` returns.
 
 A zone is a Node3D script with `build(host, data)`, `inside(point)`, `mood()` and `watch(point, here)`, as described at the top of `host.gd`. It adds what can be used with `host.add_target({ … })`. Flat things such as pictures should say their `size`: then only the one under the crosshair counts, however close another is. `host.tell(text)` shows a short message that goes away by itself. A site offers a zone to others with a `room.json` naming its pack, script and data; the mall fetches that while people walk. `packBytes` in it lets the doorway show how far the download is.

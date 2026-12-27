@@ -35,6 +35,8 @@ window.RoomPage = async (o) => {
     async fetchRoom(name, base) {
       const info = await (await fetch(base + 'room.json')).json(); if (info.kit.split('.')[0] !== RoomKit.version.split('.')[0] || info.godot !== o.godot) throw new Error(`${name} was made with another version of the kit or of Godot`);
       const [pack, data] = await Promise.all([fetch(base + info.pack, { priority: 'low' }).then((r) => download(r, info.packBytes, (p) => room.onLoading(name, p))), fetch(base + info.data).then((r) => r.json())]);
+      // Parts of the data that only the server knows, and that may be missing: { name: address }.
+      await Promise.all(Object.entries(info.more ?? {}).map(async ([k, u]) => { const v = await fetch(new URL(u, new URL(base, location.href)), { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).catch(() => null); if (v !== null) data[k] = v; }));
       if (info.stations && info.own) for (const [id, s] of Object.entries(await (await fetch(base + info.stations)).json())) room.stations[id] ??= RoomStation(s, base);
       const path = `/rooms/${name}.pck`; engine.copyToFS(path, pack); return { path, info, data };
     },
