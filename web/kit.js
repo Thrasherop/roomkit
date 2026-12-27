@@ -8,7 +8,7 @@
  *   home: { label: 'Back to the mall', act, always }     one obvious way back; kit.setAway(true) shows it
  */
 (() => {
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const h = (tag, attrs = {}, ...kids) => {      // text always goes in as text, never as HTML
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
@@ -175,6 +175,11 @@
     kit.info = (a) => { if (!a) return; shut(); const over = running; lastPanelFrom = over ? 'game' : 'free'; if (!over) cursor.release('panel');
       const close = (esc) => { shut(); if (over) frame?.contentWindow.focus(); else { cursor.set('free'); esc === true ? cursor.grabAfterEscape() : cursor.grab(); } }; sheet = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === sheet) close(); } }, about(a, close)); sheet.close = close; root.append(sheet); sheet.querySelector('.rk-body').focus(); };
 
+    /* an empty panel for a room's own script: const p = kit.panel('Title'); p.fill(node, node); p.close() */
+    kit.panel = (title) => { if (!['look', 'free'].includes(cursor.mode)) return null; shut(); cursor.release('panel'); const body = h('div', { class: 'rk-body' }), mine = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === mine) close(); } });
+      const close = (esc) => { if (sheet !== mine) return; shut(); cursor.set('free'); esc === true ? cursor.grabAfterEscape() : cursor.grab(); };
+      mine.append(h('section', { class: 'rk-panel rk-pick', role: 'dialog', 'aria-label': title }, h('header', {}, h('h2', {}, title), h('button', { class: 'rk-x', type: 'button', 'aria-label': 'Close', onclick: close }, '×')), body)); sheet = mine; mine.close = close; root.append(mine);
+      return { close, fill(...nodes) { if (sheet !== mine) return; body.replaceChildren(...nodes.flat(9).filter((x) => x)); (body.querySelector('[autofocus]') ?? body.querySelector('input,button,a'))?.focus(); }, get open() { return sheet === mine; } }; };
     /* a list to choose from: [{ id, title, sub, group }] */
     kit.choose = (title, list, pick) => { if (!['look', 'free'].includes(cursor.mode)) return; shut(); cursor.release('panel');
       const close = (esc) => { shut(); cursor.set('free'); esc === true ? cursor.grabAfterEscape() : cursor.grab(); }, find = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search', class: 'rk-find' }), rows = h('div', { class: 'rk-list' });
