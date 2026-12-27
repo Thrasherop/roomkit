@@ -1,6 +1,6 @@
 # Room kit
 
-What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.0.0.
+What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.1.0.
 
 - `web/kit.js` the page's side: cursor, menu, loading, information, sound, touch controls
 - `web/room.js` starts a Godot room in a page and connects it; `web/live.js` shows a light game running on a screen
@@ -16,20 +16,20 @@ There is always exactly one mode, and it alone decides who has the mouse.
 | Mode | Mouse | What the visitor sees |
 |---|---|---|
 | look | turns the view | crosshair |
-| free | free; keys still walk | "Click to look around" |
+| free | free; keys still walk | "Click to look around", in large letters |
 | menu | free | the Esc menu |
 | panel | free | information about a game |
 | opening | free | a loading screen |
 | game | the game's own business | the game, with a bar at the top |
 
-Browsers let go of the mouse on Esc and when the window changes, and refuse it for about a second after Esc. So "look" begins only when the browser reports the capture and ends the moment it reports the release, whatever the cause. A click during that second is remembered and tried again.
+Browsers let go of the mouse on Esc and when the window changes, and refuse it for about a second after Esc. So "look" begins only when the browser reports the capture and ends the moment it reports the release, whatever the cause. A click during that second is remembered and tried again. If the mouse was lost without anyone asking for it (another window took over), the next walking key takes it back too.
 
 - **Esc** opens the menu in a room. In a game it belongs to the game.
 - **F8** leaves a game, and so does the bar at the top. The bar steps aside while a game holds the mouse and is back as soon as the cursor is free.
 - **A click never opens anything.** It only takes the mouse.
 - **"Back to the mall"** is in the corner, in the menu and on the bar whenever you are somewhere else.
 
-`node tests/cursor.mjs <room> <screen that captures the mouse> <screen that doesn't>` walks through 36 changes between these.
+`node tests/cursor.mjs <room> <screen that captures the mouse> <screen that doesn't>` walks through 39 changes between these.
 
 ## For a game
 
@@ -46,4 +46,4 @@ if (window.roomkit) {
 
 ## For a room
 
-A zone is a Node3D script with `build(host, data)`, `inside(point)`, `mood()` and `watch(point, here)`, as described at the top of `host.gd`. It adds what can be used with `host.add_target({ … })`. A site offers a zone to others with a `room.json` naming its pack, script and data; the mall fetches that while people walk.
+A zone is a Node3D script with `build(host, data)`, `inside(point)`, `mood()` and `watch(point, here)`, as described at the top of `host.gd`. It adds what can be used with `host.add_target({ … })`. A site offers a zone to others with a `room.json` naming its pack, script and data; the mall fetches that while people walk. `packBytes` in it lets the doorway show how far the download is.

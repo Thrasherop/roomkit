@@ -7,7 +7,8 @@ extends Node3D
 ##   mood() -> Dictionary              the light in there, see MOOD
 ##   watch(p: Vector3, here: bool)     every frame: where the walker is, in the zone's space
 ## and it calls host.add_target({...}) for everything one can use:
-##   node, at (Vector3 in the node's space), reach, title, text, verb, act: Callable, info: Callable (optional), warm: Callable (optional)
+##   node, at (Vector3 in the node's space), reach, title, text, verb, act: Callable, info: Callable (optional), warm: Callable (optional),
+##   front: true if it only counts for someone standing on its +Z side (optional)
 
 const Build := preload("res://kit/build.gd")
 const Walker := preload("res://kit/walker.gd")
@@ -47,7 +48,7 @@ func _ready() -> void:
 	_light(); _hud()
 	walker = Walker.new(); walker.host = self; add_child(walker)
 	if js:
-		for pair: Array in [["onMode", _on_mode], ["onLeft", _on_left], ["onCovered", _on_covered], ["onUse", _on_use], ["onJump", _on_jump], ["onPack", _on_pack], ["onHome", _on_home], ["onTest", _on_test]]:
+		for pair: Array in [["onMode", _on_mode], ["onLeft", _on_left], ["onCovered", _on_covered], ["onUse", _on_use], ["onJump", _on_jump], ["onPack", _on_pack], ["onLoading", _on_loading], ["onHome", _on_home], ["onTest", _on_test]]:
 			var cb := JavaScriptBridge.create_callback(pair[1]); _cbs.append(cb); js[pair[0]] = cb
 	start()
 	if js: js.ready()
@@ -108,8 +109,7 @@ func say() -> void:
 		if target.get("verb", "") != "" and not tap: keys.append("E  " + target.verb)
 		if target.get("info") and not tap: keys.append("I  About it")
 		_sub.text = "\n".join([str(target.get("text", "")), "      ".join(keys)]).strip_edges()
-	elif on and waiting: _sub.text = "One moment…"
-	elif on and mode == "free" and not tap: _sub.text = "Click to look around.  WASD to walk, Space to jump, Esc for the menu"
+	elif on and mode == "free" and not tap: _sub.text = "WASD to walk, Space to jump, Esc for the menu"      # the page itself says "Click to look around"
 	elif on: _sub.text = note
 	if js: js.prompt(str(target.verb).capitalize() if on and not target.is_empty() and target.get("verb", "") != "" else "")
 
@@ -120,6 +120,7 @@ func _pick() -> void:
 		var to: Vector3 = (t.node as Node3D).to_global(t.at) - cam.global_position; var d := to.length()
 		var in_it: bool = d < float(t.get("around", 0.0))        # you are inside it: it counts whichever way you look
 		if d > t.reach and not in_it: continue
+		if t.get("front", false) and (t.node as Node3D).to_local(cam.global_position).z < t.at.z: continue
 		var s := maxf(fwd.dot(to / maxf(d, 0.01)) - d * 0.03, 0.7 if in_it else 0.0)
 		if s > maxf(best, 0.62): best = s; hit = t
 	var sig := str(hit.get("id", "")) + str(hit.get("verb", "")) + str(hit.get("text", ""))
@@ -198,6 +199,9 @@ func blink(then: Callable) -> void:
 
 func _on_pack(a: Array) -> void: pack_arrived(str(a[0]), str(a[1]), str(a[2]))
 func pack_arrived(_name: String, _path: String, _text: String) -> void: pass
+func _on_loading(a: Array) -> void: pack_loading(str(a[0]), float(a[1]))
+## How far another room is: 0 to 1, or -1 when it could not be fetched.
+func pack_loading(_name: String, _part: float) -> void: pass
 
 ## Puts the walker in front of something, facing it.
 func stand_at(id: String, dist := 1.75) -> bool:

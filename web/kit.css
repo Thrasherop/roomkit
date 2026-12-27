@@ -7,6 +7,8 @@
 #roomkit .rk-main{background:var(--b);color:var(--c);border-color:transparent}
 .rk-corner{position:absolute;top:12px;right:12px;display:flex;gap:8px}
 #roomkit .rk-corner button{background:color-mix(in srgb,var(--a) 88%,transparent);padding:8px 14px;font-size:14px}
+/* Waits a moment, so it doesn't flash while the browser hands the mouse over. Clicks go through it to the room. */
+#roomkit .rk-look{position:absolute;left:50%;top:66%;transform:translate(-50%,-50%);pointer-events:none;padding:13px 24px;border-radius:10px;background:color-mix(in srgb,var(--a) 90%,transparent);border:2px solid var(--b);font-weight:650;font-size:21px;white-space:nowrap;animation:rk-look .2s .3s both}@keyframes rk-look{from{opacity:0}}
 .rk-shade{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:#0008}
 .rk-menu{display:grid;gap:10px;width:min(100%,340px);max-height:100%;overflow:auto;padding:22px;background:var(--a);border:1px solid #ffffff2a;border-radius:14px}
 .rk-menu h2,.rk-panel h2,.rk-load h2{margin:0;font-size:26px;line-height:1.15}

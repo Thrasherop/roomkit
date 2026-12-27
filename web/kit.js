@@ -8,7 +8,7 @@
  *   home: { label: 'Back to the mall', act, always }     one obvious way back; kit.setAway(true) shows it
  */
 (() => {
-  const VERSION = '1.0.0';
+  const VERSION = '1.1.0';
   const h = (tag, attrs = {}, ...kids) => {      // text always goes in as text, never as HTML
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
@@ -30,23 +30,27 @@
    * Browsers release the mouse by themselves on Esc and when you switch windows, and refuse to give it back
    * for about a second after Esc. So "look" is only entered when the browser reports the capture, and is left
    * the moment it reports the release, whatever caused it. Nothing else may set it.
+   *
+   * If the mouse was lost without anyone asking (another window took over, or the browser refused it), `dropped` is
+   * set: the next walking key then takes it back, as a click would.
    */
   class Cursor {
     constructor(canvas, touch) {
-      this.canvas = canvas; this.touch = touch; this.mode = 'free'; this.waiting = false; this.lostAt = -1e9; this.next = null; this.timer = 0; this.wentFull = -1e9; this.onChange = () => {};
+      this.canvas = canvas; this.touch = touch; this.mode = 'free'; this.waiting = false; this.lostAt = -1e9; this.next = null; this.timer = 0; this.wentFull = -1e9; this.dropped = false; this.onChange = () => {};
       document.addEventListener('pointerlockchange', () => this.changed());
       canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0 && this.mode === 'free') this.grab(); });
       window.addEventListener('blur', () => this.stopWaiting());
+      window.addEventListener('keydown', (e) => { if (this.dropped && this.mode === 'free' && !this.waiting && !e.repeat && /^(Key[WASD]|Arrow[A-Za-z]+)$/.test(e.code)) this.grab(2); });
       document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) this.wentFull = performance.now(); });
     }
     has() { return document.pointerLockElement === this.canvas; }
-    set(mode) { if (mode !== 'free') this.stopWaiting(false); if (this.mode === mode) return; this.mode = mode; this.onChange(mode, this.waiting); }
+    set(mode) { if (mode !== 'free') { this.stopWaiting(false); this.dropped = false; } if (this.mode === mode) return; this.mode = mode; this.onChange(mode, this.waiting); }
     stopWaiting(tell = true) { clearTimeout(this.timer); if (!this.waiting) return; this.waiting = false; if (tell) this.onChange(this.mode, false); }
     // Ask for the mouse. The answer comes through changed(); a refusal straight after Esc is tried again when the browser's pause is over.
     grab(tries = 4) {
       if (this.touch || this.mode === 'look' || !document.hasFocus()) return;
       if (this.mode !== 'free') this.set('free');
-      const retry = () => { if (tries <= 1 || this.mode !== 'free') return this.stopWaiting(); if (!this.waiting) { this.waiting = true; this.onChange('free', true); } clearTimeout(this.timer); this.timer = setTimeout(() => this.grab(tries - 1), Math.max(250, this.lostAt + 1300 - performance.now())); };
+      const retry = () => { if (this.mode !== 'free') return this.stopWaiting(); if (tries <= 1) { this.dropped = true; return this.stopWaiting(); } if (!this.waiting) { this.waiting = true; this.onChange('free', true); } clearTimeout(this.timer); this.timer = setTimeout(() => this.grab(tries - 1), Math.max(250, this.lostAt + 1300 - performance.now())); };
       try { const p = this.canvas.requestPointerLock(); if (p?.catch) p.catch(retry); else setTimeout(() => { if (!this.has() && this.mode === 'free') retry(); }, 200); } catch { retry(); }
     }
     // Give the mouse up on purpose, on the way to another mode.
@@ -57,7 +61,7 @@
       if (this.mode !== 'look') return;
       this.lostAt = performance.now(); this.late = true; this.set('free');
       // Esc keeps the window in focus; switching windows doesn't. The difference shows a moment later.
-      setTimeout(() => { if (this.mode !== 'free' || this.waiting || !document.hasFocus() || document.hidden) return;
+      setTimeout(() => { if (this.mode !== 'free' || this.waiting) return; if (!document.hasFocus() || document.hidden) { this.dropped = true; return; }
         if (performance.now() - this.wentFull < 900) this.grab(2); else this.onEscape();      // going full screen drops the mouse too: just take it again
       }, 60);
     }
@@ -137,12 +141,15 @@
     const drawSpeaker = () => { speaker.hidden = !sound.track; speaker.textContent = sound.muted ? 'Music: off' : 'Music: on'; speaker.setAttribute('aria-pressed', String(!sound.muted)); }; sound.onChange = drawSpeaker;
     const menuBtn = h('button', { class: 'rk-btn', type: 'button', onclick: () => kit.menu() }, 'Menu'); const homeBtn = h('button', { class: 'rk-btn rk-home', type: 'button', hidden: true, onclick: () => goHome() }, o.home?.label ?? ''); const corner = h('div', { class: 'rk-corner' }, homeBtn, speaker, menuBtn); root.append(corner); drawSpeaker();
     kit.music = (t) => { sound.music(t); drawSpeaker(); };
+    /* just below the middle of the view, whenever the mouse isn't turning it */
+    const look = h('div', { class: 'rk-look', role: 'status', hidden: true }); if (!touch) root.append(look);
+    const drawLook = (mode, waiting) => { look.textContent = waiting ? 'One moment…' : 'Click to look around'; look.hidden = mode !== 'free'; }; drawLook('free', false);
 
     /* the way home (to the mall): in the corner, in the menu and over a game, whenever you are somewhere else */
     kit.away = !!o.home?.always; homeBtn.hidden = !kit.away; kit.setAway = (v) => { kit.away = v; homeBtn.hidden = !v; };
     const goHome = async () => { shut(); if (layer) await kit.leave(); else if (cursor.mode !== 'look') cursor.set('free'); o.home.act(); cursor.grab(); };
 
-    cursor.onChange = (mode, waiting) => { corner.hidden = mode === 'game' || mode === 'opening'; if (mode === 'look' || mode === 'free') canvas.focus({ preventScroll: true }); kit.onMode(mode, waiting); };
+    cursor.onChange = (mode, waiting) => { corner.hidden = mode === 'game' || mode === 'opening'; drawLook(mode, waiting); if (mode === 'look' || mode === 'free') canvas.focus({ preventScroll: true }); kit.onMode(mode, waiting); };
     cursor.onEscape = () => kit.menu();
 
     /* the Esc menu */

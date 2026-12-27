@@ -3,7 +3,7 @@ extends RefCounted
 ## Models carry no colours of their own, only material names. A room gives its colours in `tint`.
 
 const COLORS := {"cream": "f6ead7", "white": "fffaf1", "teal": "0f7f86", "coral": "e2608f", "brass": "d9a441", "plum": "2d2438", "walnut": "5a3320",
-	"leaf": "3f8f5b", "terracotta": "c96b45", "metal": "9aa0ab", "dark": "17131f", "glow_a": "ffd9a0", "glow_b": "9fe8ff", "green": "1f6b4a",
+	"leaf": "3f8f5b", "terracotta": "c96b45", "metal": "9aa0ab", "dark": "17131f", "glow_a": "ffd9a0", "glow_b": "9fe8ff", "glow_c": "ffd27a", "green": "1f6b4a",
 	"main": "0f7f86", "accent": "e2608f", "book_1": "9c3d38", "book_2": "3d6b4a", "book_3": "34507e", "book_4": "c08a35", "book_5": "e6d6b4"}
 static var _mats := {}
 
