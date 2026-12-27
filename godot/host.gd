@@ -6,6 +6,7 @@ extends Node3D
 ##   inside(p: Vector3) -> bool        is this point in the zone (p in the zone's own space)
 ##   mood() -> Dictionary              the light in there, see MOOD
 ##   watch(p: Vector3, here: bool)     every frame: where the walker is, in the zone's space
+##   chosen(id: String)                something was picked from the list js.choose() showed
 ## and it calls host.add_target({...}) for everything one can use:
 ##   node, at (Vector3 in the node's space), reach, title, text, verb, act: Callable, info: Callable (optional), warm: Callable (optional),
 ##   front: true if it only counts for someone standing on its +Z side (optional)
@@ -48,7 +49,7 @@ func _ready() -> void:
 	_light(); _hud()
 	walker = Walker.new(); walker.host = self; add_child(walker)
 	if js:
-		for pair: Array in [["onMode", _on_mode], ["onLeft", _on_left], ["onCovered", _on_covered], ["onUse", _on_use], ["onJump", _on_jump], ["onPack", _on_pack], ["onLoading", _on_loading], ["onHome", _on_home], ["onTest", _on_test]]:
+		for pair: Array in [["onMode", _on_mode], ["onLeft", _on_left], ["onCovered", _on_covered], ["onUse", _on_use], ["onJump", _on_jump], ["onPack", _on_pack], ["onLoading", _on_loading], ["onChosen", _on_chosen], ["onHome", _on_home], ["onTest", _on_test]]:
 			var cb := JavaScriptBridge.create_callback(pair[1]); _cbs.append(cb); js[pair[0]] = cb
 	start()
 	if js: js.ready()
@@ -199,6 +200,8 @@ func blink(then: Callable) -> void:
 
 func _on_pack(a: Array) -> void: pack_arrived(str(a[0]), str(a[1]), str(a[2]))
 func pack_arrived(_name: String, _path: String, _text: String) -> void: pass
+func _on_chosen(a: Array) -> void:
+	if here and here.has_method("chosen"): here.chosen(str(a[0]))
 func _on_loading(a: Array) -> void: pack_loading(str(a[0]), float(a[1]))
 ## How far another room is: 0 to 1, or -1 when it could not be fetched.
 func pack_loading(_name: String, _part: float) -> void: pass

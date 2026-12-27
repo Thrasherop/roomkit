@@ -8,7 +8,7 @@
  *   home: { label: 'Back to the mall', act, always }     one obvious way back; kit.setAway(true) shows it
  */
 (() => {
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const h = (tag, attrs = {}, ...kids) => {      // text always goes in as text, never as HTML
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
@@ -53,6 +53,9 @@
       const retry = () => { if (this.mode !== 'free') return this.stopWaiting(); if (tries <= 1) { this.dropped = true; return this.stopWaiting(); } if (!this.waiting) { this.waiting = true; this.onChange('free', true); } clearTimeout(this.timer); this.timer = setTimeout(() => this.grab(tries - 1), Math.max(250, this.lostAt + 1300 - performance.now())); };
       try { const p = this.canvas.requestPointerLock(); if (p?.catch) p.catch(retry); else setTimeout(() => { if (!this.has() && this.mode === 'free') retry(); }, 200); } catch { retry(); }
     }
+    // Esc closed something, and the key may still be down. If the room took the mouse back now, the same key press would
+    // make the browser let go of it again, and that looks like someone asking for the menu. So wait until the key is up.
+    grabAfterEscape() { let done = false; const go = () => { if (done) return; done = true; removeEventListener('keyup', up); clearTimeout(t); setTimeout(() => { if (this.mode === 'free') this.grab(); }, 30); }, up = (e) => { if (e.code === 'Escape') go(); }, t = setTimeout(go, 1500); addEventListener('keyup', up); }
     // Give the mouse up on purpose, on the way to another mode.
     release(mode) { if (this.has()) { this.next = mode; document.exitPointerLock(); } this.set(mode); }
     changed() {
@@ -117,10 +120,10 @@
     const show = async (name, make, tab) => { for (const t of tabs.children) t.setAttribute('aria-selected', String(t === tab)); body.replaceChildren(h('p', { class: 'rk-dim' }, 'Loading…')); try { body.replaceChildren(...[await make()].flat(9).filter((x) => x instanceof Node)); } catch (e) { body.replaceChildren(h('p', {}, `This couldn't be loaded. ${e.message}`)); } body.scrollTop = 0; };
     const get = async (u, kind) => { const r = await fetch(u); if (!r.ok) throw new Error(`(${r.status})`); return r[kind](); };
     const draft = () => a.unreviewed && h('p', { class: 'rk-note' }, 'Only on this computer: not yet checked for publishing.');
-    const pages = [['About', () => [a.picture && h('img', { src: a.picture, alt: `Screenshot of ${a.title}`, class: 'rk-shot' }), a.text && h('p', { class: 'rk-lead' }, a.text), ...(a.notes ?? []).map((n) => h('p', {}, n)),
+    const pages = [['About', () => [a.picture && h('img', { src: a.picture, alt: `Screenshot of ${a.title}`, class: a.wide ? 'rk-shot rk-wide-shot' : 'rk-shot' }), a.text && h('p', { class: 'rk-lead' }, a.text), ...(a.notes ?? []).map((n) => h('p', {}, n)),
       a.facts?.length && h('dl', {}, a.facts.map(([k, v]) => [h('dt', {}, k), h('dd', {}, typeof v === 'number' && /time|thinking/i.test(k) ? time(v) : String(v))])),
       a.controls?.length && [h('h3', {}, 'Controls'), h('dl', {}, a.controls.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))],
-      a.links?.length && h('p', {}, a.links.map((l) => h('a', { href: l.url, class: 'rk-link' }, l.label)))]]];
+      a.links?.length && h('p', {}, a.links.map((l) => h('a', { href: l.url, class: 'rk-link', ...(/^https:/.test(l.url) && !l.url.startsWith(location.origin) ? { target: '_blank', rel: 'noopener noreferrer' } : {}) }, l.label)))]]];
     if (a.prompt) pages.push(['Prompt', async () => [draft(), h('pre', {}, await get(a.prompt, 'text'))]]);
     if (a.transcript) pages.push(['Transcript', async () => { const t = await get(a.transcript, 'json'); const who = { person: 'Prompt', model: a.model ?? 'Model', thinking: 'Reasoning' };
       return [draft(), h('p', { class: 'rk-dim' }, 'The whole conversation. Commands, their output and file contents are left out, and paths and names are replaced.'),
@@ -170,13 +173,21 @@
 
     /* the information panel; over the room or over a running game */
     kit.info = (a) => { if (!a) return; shut(); const over = running; lastPanelFrom = over ? 'game' : 'free'; if (!over) cursor.release('panel');
-      const close = () => { shut(); if (over) frame?.contentWindow.focus(); else { cursor.set('free'); cursor.grab(); } }; sheet = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === sheet) close(); } }, about(a, close)); sheet.close = close; root.append(sheet); sheet.querySelector('.rk-body').focus(); };
+      const close = (esc) => { shut(); if (over) frame?.contentWindow.focus(); else { cursor.set('free'); esc === true ? cursor.grabAfterEscape() : cursor.grab(); } }; sheet = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === sheet) close(); } }, about(a, close)); sheet.close = close; root.append(sheet); sheet.querySelector('.rk-body').focus(); };
+
+    /* a list to choose from: [{ id, title, sub, group }] */
+    kit.choose = (title, list, pick) => { if (!['look', 'free'].includes(cursor.mode)) return; shut(); cursor.release('panel');
+      const close = (esc) => { shut(); cursor.set('free'); esc === true ? cursor.grabAfterEscape() : cursor.grab(); }, find = h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search', class: 'rk-find' }), rows = h('div', { class: 'rk-list' });
+      const draw = () => { const q = find.value.trim().toLowerCase(), hits = list.filter((x) => `${x.title} ${x.sub ?? ''}`.toLowerCase().includes(q)); let g = null;
+        rows.replaceChildren(...hits.flatMap((x) => [x.group && x.group !== g && h('h3', {}, g = x.group), h('button', { type: 'button', onclick: () => { close(); pick(x.id); } }, x.title, x.sub && h('small', {}, x.sub))]).filter(Boolean), ...(hits.length ? [] : [h('p', { class: 'rk-dim' }, 'Nothing found.')])); };
+      find.oninput = draw; draw(); find.onkeydown = (e) => { if (e.key === 'Enter') rows.querySelector('button')?.click(); };
+      sheet = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === sheet) close(); } }, h('section', { class: 'rk-panel rk-pick', role: 'dialog', 'aria-label': title }, h('header', {}, h('h2', {}, title), h('button', { class: 'rk-x', type: 'button', 'aria-label': 'Close', onclick: close }, '×')), h('div', { class: 'rk-body' }, list.length > 6 && find, rows))); sheet.close = close; root.append(sheet); (list.length > 6 && !touch ? find : rows.querySelector('button'))?.focus(); };
 
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && !e.repeat) {
         if (cursor.has()) { cursor.lostAt = performance.now(); cursor.late = false; cursor.release('free'); kit.menu(); e.preventDefault(); return; }       // some browsers pass Esc on instead of releasing
         if (cursor.lateEscape()) return;
-        if (sheet?.close) sheet.close(); else if (cursor.mode === 'menu') { shut(); cursor.set('free'); } else if (cursor.mode === 'opening') kit.leave(); else if (cursor.mode === 'free') kit.menu();
+        if (sheet?.close) sheet.close(true); else if (cursor.mode === 'menu') { shut(); cursor.set('free'); } else if (cursor.mode === 'opening') kit.leave(); else if (cursor.mode === 'free') kit.menu();
       } else if (e.code === 'F8' && layer) { e.preventDefault(); kit.leave(); }
     });
 

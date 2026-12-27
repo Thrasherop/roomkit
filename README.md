@@ -1,6 +1,6 @@
 # Room kit
 
-What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.1.0.
+What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.2.0.
 
 - `web/kit.js` the page's side: cursor, menu, loading, information, sound, touch controls
 - `web/room.js` starts a Godot room in a page and connects it; `web/live.js` shows a light game running on a screen
@@ -29,7 +29,7 @@ Browsers let go of the mouse on Esc and when the window changes, and refuse it f
 - **A click never opens anything.** It only takes the mouse.
 - **"Back to the mall"** is in the corner, in the menu and on the bar whenever you are somewhere else.
 
-`node tests/cursor.mjs <room> <screen that captures the mouse> <screen that doesn't>` walks through 39 changes between these.
+`node tests/cursor.mjs <room> <screen that captures the mouse> <screen that doesn't>` walks through 41 changes between these.
 
 ## For a game
 

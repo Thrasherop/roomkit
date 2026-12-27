@@ -4,7 +4,7 @@
 #roomkit>*{pointer-events:auto}
 #roomkit button{font:600 15px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--t);background:#ffffff1c;border:1px solid #ffffff30;border-radius:8px;padding:10px 16px;cursor:pointer}
 #roomkit button:hover{background:#ffffff30}#roomkit button:focus-visible,#roomkit input:focus-visible,#roomkit a:focus-visible,#roomkit summary:focus-visible{outline:3px solid var(--b);outline-offset:2px}
-#roomkit .rk-main{background:var(--b);color:var(--c);border-color:transparent}
+#roomkit .rk-main{background:var(--b);color:var(--c);border-color:transparent}#roomkit .rk-main:hover{background:color-mix(in srgb,var(--b) 82%,#fff)}
 .rk-corner{position:absolute;top:12px;right:12px;display:flex;gap:8px}
 #roomkit .rk-corner button{background:color-mix(in srgb,var(--a) 88%,transparent);padding:8px 14px;font-size:14px}
 /* Waits a moment, so it doesn't flash while the browser hands the mouse over. Clicks go through it to the room. */
@@ -19,7 +19,10 @@
 #roomkit .rk-x{font-size:24px;line-height:1;padding:6px 13px}
 .rk-tabs{display:flex;gap:6px;padding:4px 22px 10px;flex-wrap:wrap}#roomkit .rk-tabs [aria-selected=true]{background:var(--b);color:var(--c)}
 .rk-body{flex:1;overflow:auto;padding:6px 22px 26px;outline:none}.rk-body p{max-width:70ch;margin:10px 0}.rk-body h3{margin:20px 0 0;font-size:18px}
-.rk-shot{display:block;width:min(100%,480px);border-radius:8px}.rk-lead{font-size:18px}.rk-dim{color:var(--d)}
+.rk-shot{display:block;width:min(100%,480px);border-radius:8px}.rk-wide-shot{width:auto;max-width:100%;max-height:68vh;margin:0 auto}
+.rk-pick{height:auto;max-width:560px}.rk-find{width:100%;font:16px system-ui,sans-serif;padding:10px 12px;border-radius:8px;border:1px solid #ffffff40;background:#0003;color:inherit}
+.rk-list{display:grid;gap:7px;margin-top:10px}.rk-list h3{margin:12px 0 0;font-size:15px;color:var(--d)}#roomkit .rk-list button{text-align:left}.rk-list small{display:block;font-weight:400;color:var(--d);margin-top:2px}
+.rk-lead{font-size:18px}.rk-dim{color:var(--d)}
 .rk-body pre,.rk-part>div{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;max-width:80ch}
 .rk-part{margin:14px 0;padding:12px 14px;border-radius:10px;background:#ffffff0f}.rk-person{background:#ffffff24}.rk-part h4{margin:0 0 6px;font-size:15px;display:flex;gap:12px;justify-content:space-between}.rk-part time{font-weight:400;color:var(--d);font-size:13px}.rk-part summary{cursor:pointer;color:var(--d)}
 .rk-work{color:var(--d);font-size:14px;text-align:center}.rk-note{background:#7a5a10;border-radius:8px;padding:8px 12px}
