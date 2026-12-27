@@ -6,6 +6,7 @@ extends Node3D
 ##   inside(p: Vector3) -> bool        is this point in the zone (p in the zone's own space)
 ##   mood() -> Dictionary              the light in there, see MOOD
 ##   watch(p: Vector3, here: bool)     every frame: where the walker is, in the zone's space
+##   pressed(key: int)                 any other key, while walking
 ##   chosen(id: String)                something was picked from the list js.choose() showed
 ## and it calls host.add_target({...}) for everything one can use:
 ##   node, at (Vector3 in the node's space), reach, title, text, verb, act: Callable, info: Callable (optional), warm: Callable (optional),
@@ -157,6 +158,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 	match ev.physical_keycode:         # clicks never use anything: a click only takes the cursor for looking around
 		KEY_E: use()
 		KEY_I: info()
+		_:
+			if here and here.has_method("pressed"): here.pressed(ev.physical_keycode)
 
 # ---------------------------------------------------------------- playing on a screen
 

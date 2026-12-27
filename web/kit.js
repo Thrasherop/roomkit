@@ -5,10 +5,11 @@
  *   kit.open(station, rect)  kit.leave()       // a game, over the screen it stands behind
  *   kit.info(about)                            // the information panel
  *   kit.music({ src, from, to, volume })
+ *   root: the element to sit in, if the room isn't the whole page
  *   home: { label: 'Back to the mall', act, always }     one obvious way back; kit.setAway(true) shows it
  */
 (() => {
-  const VERSION = '1.3.1';
+  const VERSION = '1.4.0';
   const h = (tag, attrs = {}, ...kids) => {      // text always goes in as text, never as HTML
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
@@ -134,7 +135,7 @@
   }
 
   function RoomKit(o) {
-    const canvas = o.canvas, touch = matchMedia('(pointer:coarse)').matches, cursor = new Cursor(canvas, touch), sound = new Sound(), root = h('div', { id: 'roomkit' }); document.body.append(root);
+    const canvas = o.canvas, touch = matchMedia('(pointer:coarse)').matches, cursor = new Cursor(canvas, touch), sound = new Sound(), root = h('div', { id: 'roomkit' }); (o.root ?? document.body).append(root);
     const kit = { version: VERSION, touch, sound, cursor, station: null, onMode() {}, onLeft() {}, onCovered() {}, settings: { speed: store.get('speed', 1) } };
     let layer = null, frame = null, rect = null, running = false, lastPanelFrom = 'free';
     Object.defineProperty(kit, 'mode', { get: () => cursor.mode }); Object.defineProperty(kit, 'running', { get: () => running });

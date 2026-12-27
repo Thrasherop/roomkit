@@ -59,7 +59,7 @@ static func shade(parent: Node3D, p: Vector3, size: Vector2, dark := 0.55) -> vo
 
 ## Loads a picture from this site onto a material, when it arrives.
 static func picture(owner_: Node, url: String, then: Callable) -> void:
-	var r := HTTPRequest.new(); owner_.add_child(r)
+	var r := HTTPRequest.new(); r.accept_gzip = false; owner_.add_child(r)      # the browser has unpacked it already
 	r.request_completed.connect(func(_a: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 		var img := Image.new(); var ok := FAILED; var u := url.get_slice("?", 0)
 		if code == 200: ok = img.load_webp_from_buffer(body) if u.ends_with("webp") else img.load_png_from_buffer(body) if u.ends_with("png") else img.load_jpg_from_buffer(body)
