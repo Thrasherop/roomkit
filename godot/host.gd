@@ -110,8 +110,8 @@ func say() -> void:
 		if target.get("verb", "") != "" and not tap: keys.append("E  " + target.verb)
 		if target.get("info") and not tap: keys.append("I  About it")
 		_sub.text = "\n".join([str(target.get("text", "")), "      ".join(keys)]).strip_edges()
+	elif on and note != "": _sub.text = note
 	elif on and mode == "free" and not tap: _sub.text = "WASD to walk, Space to jump, Esc for the menu"      # the page itself says "Click to look around"
-	elif on: _sub.text = note
 	if js: js.prompt(str(target.verb).capitalize() if on and not target.is_empty() and target.get("verb", "") != "" else "")
 
 func _pick() -> void:
