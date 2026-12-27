@@ -1,6 +1,6 @@
 # Room kit
 
-What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.4.0.
+What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.5.0.
 
 - `web/kit.js` the page's side: cursor, menu, loading, information, sound, touch controls
 - `web/room.js` starts a Godot room in a page and connects it; `web/live.js` shows a light game running on a screen
@@ -26,6 +26,7 @@ Browsers let go of the mouse on Esc and when the window changes, and refuse it f
 
 - **Esc** opens the menu in a room. In a game it belongs to the game.
 - **F8** leaves a game, and so does the bar at the top. The bar steps aside while a game holds the mouse and is back as soon as the cursor is free.
+- **The browser's own keys** (F5, F11, F12, and anything with Ctrl, Alt or Cmd) stay the browser's, also while a room holds the mouse.
 - **A click never opens anything.** It only takes the mouse.
 - **"Back to the mall"** is in the corner, in the menu and on the bar whenever you are somewhere else.
 
@@ -46,4 +47,4 @@ if (window.roomkit) {
 
 ## For a room
 
-A zone is a Node3D script with `build(host, data)`, `inside(point)`, `mood()` and `watch(point, here)`, as described at the top of `host.gd`. It adds what can be used with `host.add_target({ … })`. A site offers a zone to others with a `room.json` naming its pack, script and data; the mall fetches that while people walk. `packBytes` in it lets the doorway show how far the download is.
+A zone is a Node3D script with `build(host, data)`, `inside(point)`, `mood()` and `watch(point, here)`, as described at the top of `host.gd`. It adds what can be used with `host.add_target({ … })`. Flat things such as pictures should say their `size`: then only the one under the crosshair counts, however close another is. `host.tell(text)` shows a short message that goes away by itself. A site offers a zone to others with a `room.json` naming its pack, script and data; the mall fetches that while people walk. `packBytes` in it lets the doorway show how far the download is.

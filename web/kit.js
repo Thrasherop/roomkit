@@ -9,7 +9,7 @@
  *   home: { label: 'Back to the mall', act, always }     one obvious way back; kit.setAway(true) shows it
  */
 (() => {
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const h = (tag, attrs = {}, ...kids) => {      // text always goes in as text, never as HTML
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
@@ -189,6 +189,8 @@
       find.oninput = draw; draw(); find.onkeydown = (e) => { if (e.key === 'Enter') rows.querySelector('button')?.click(); };
       sheet = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === sheet) close(); } }, h('section', { class: 'rk-panel rk-pick', role: 'dialog', 'aria-label': title }, h('header', {}, h('h2', {}, title), h('button', { class: 'rk-x', type: 'button', 'aria-label': 'Close', onclick: close }, '×')), h('div', { class: 'rk-body' }, list.length > 6 && find, rows))); sheet.close = close; root.append(sheet); (list.length > 6 && !touch ? find : rows.querySelector('button'))?.focus(); };
 
+    // Godot keeps every key that reaches it. The browser's own (reload, address, full screen, tools) never get that far.
+    for (const t of ['keydown', 'keyup']) window.addEventListener(t, (e) => { if ((e.target === canvas || e.target?.classList?.contains('ime')) && (e.ctrlKey || e.metaKey || e.altKey || /^F(?!8$)[0-9]+$/.test(e.code))) e.stopImmediatePropagation(); }, { capture: true });
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && !e.repeat) {
         if (cursor.has()) { cursor.lostAt = performance.now(); cursor.late = false; cursor.release('free'); kit.menu(); e.preventDefault(); return; }       // some browsers pass Esc on instead of releasing

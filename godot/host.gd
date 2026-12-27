@@ -11,6 +11,7 @@ extends Node3D
 ## and it calls host.add_target({...}) for everything one can use:
 ##   node, at (Vector3 in the node's space), reach, title, text, verb, act: Callable, info: Callable (optional), warm: Callable (optional),
 ##   front: true if it only counts for someone standing on its +Z side (optional)
+##   size: Vector2, for flat things like pictures (optional): counts only when the crosshair is on it, and then before all else
 
 const Build := preload("res://kit/build.gd")
 const Walker := preload("res://kit/walker.gd")
@@ -26,6 +27,8 @@ var target := {}
 var mode := "free"
 var waiting := false
 var note := ""                      # shown under the prompt when there is nothing to use
+var told := ""                      # a short message that goes away by itself, see tell()
+var _told_until := 0
 var env: Environment
 var sun: DirectionalLight3D
 var fill: DirectionalLight3D
@@ -102,6 +105,9 @@ func _text(size: int) -> Label:
 	var k: float = clampf(float(js.density), 1.0, 3.0) if js else 1.0          # sharp screens have more, smaller pixels
 	l.add_theme_font_size_override("font_size", int(size * k * (0.82 if js and bool(js.touch) else 1.0))); l.add_theme_color_override("font_color", Color.html("fffaf1")); l.add_theme_color_override("font_outline_color", Color(0.09, 0.05, 0.13)); l.add_theme_constant_override("outline_size", int(10 * k)); return l
 
+## Shows a short message for a moment, also while there is something to use. Afterwards everything is as before.
+func tell(text: String, secs := 4.0) -> void: told = text; _told_until = Time.get_ticks_msec() + int(secs * 1000.0); say()
+
 func say() -> void:
 	var on := (mode == "look" or mode == "free") and not busy; var tap := js != null and bool(js.touch)
 	_cross.visible = mode == "look" and not busy
@@ -110,7 +116,8 @@ func say() -> void:
 		_hint.text = target.title; var keys: PackedStringArray = []
 		if target.get("verb", "") != "" and not tap: keys.append("E  " + target.verb)
 		if target.get("info") and not tap: keys.append("I  About it")
-		_sub.text = "\n".join([str(target.get("text", "")), "      ".join(keys)]).strip_edges()
+		_sub.text = "\n".join([told if told != "" else str(target.get("text", "")), "      ".join(keys)]).strip_edges()
+	elif on and told != "": _sub.text = told
 	elif on and note != "": _sub.text = note
 	elif on and mode == "free" and not tap: _sub.text = "WASD to walk, Space to jump, Esc for the menu"      # the page itself says "Click to look around"
 	if js: js.prompt(str(target.verb).capitalize() if on and not target.is_empty() and target.get("verb", "") != "" else "")
@@ -119,6 +126,10 @@ func _pick() -> void:
 	var cam: Camera3D = walker.cam; var fwd := -cam.global_basis.z; var best := 0.0; var hit := {}
 	for t in targets:
 		if not is_instance_valid(t.node) or not (t.node as Node3D).is_visible_in_tree(): continue
+		if t.has("size"):
+			var a := _aimed(t, cam.global_position, fwd)
+			if a > maxf(best, 0.62): best = a; hit = t
+			continue
 		var to: Vector3 = (t.node as Node3D).to_global(t.at) - cam.global_position; var d := to.length()
 		var in_it: bool = d < float(t.get("around", 0.0))        # you are inside it: it counts whichever way you look
 		if d > t.reach and not in_it: continue
@@ -130,7 +141,20 @@ func _pick() -> void:
 	target = hit
 	if sig != _said: _said = sig; say()
 
+## Is the crosshair on this flat thing? 0 if not, or if a wall is in between. More than any other kind of target if so:
+## right on it beats just beside its edge, and then the nearer one wins.
+func _aimed(t: Dictionary, from: Vector3, fwd: Vector3) -> float:
+	var back := (t.node as Node3D).global_transform.affine_inverse(); var p: Vector3 = back * from - t.at; var dir := back.basis * fwd
+	if p.z <= 0.0 or dir.z > -0.02: return 0.0
+	var d := -p.z / dir.z; var on := (p + dir * d).abs(); var half: Vector2 = t.size * 0.5
+	if d > t.reach or on.x > half.x + 0.1 or on.y > half.y + 0.1: return 0.0
+	if d > 0.4:
+		var q := PhysicsRayQueryParameters3D.create(from, from + fwd * (d - 0.2)); q.exclude = [walker.get_rid()]
+		if not get_world_3d().direct_space_state.intersect_ray(q).is_empty(): return 0.0
+	return (3.0 if on.x <= half.x and on.y <= half.y else 2.0) - d * 0.01
+
 func _process(dt: float) -> void:
+	if told != "" and Time.get_ticks_msec() > _told_until: told = ""; say()
 	var p := walker.global_position; var now: Node3D = null
 	for z in zones:
 		var local := z.global_transform.affine_inverse() * p; var is_in: bool = z.has_method("inside") and z.inside(local)
