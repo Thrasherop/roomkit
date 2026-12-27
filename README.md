@@ -1,0 +1,49 @@
+# Room kit
+
+What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.0.0.
+
+- `web/kit.js` the page's side: cursor, menu, loading, information, sound, touch controls
+- `web/room.js` starts a Godot room in a page and connects it; `web/live.js` shows a light game running on a screen
+- `web/game.js` goes into every game's page; `web/kit.css` how it all looks
+- `godot/` the room's side: `host.gd` (rooms, prompts, light), `walker.gd` (walking, jumping, riding), `build.gd` (models, lettering, solid things)
+
+`node sync.mjs ../arcade ../mall` copies it into the projects. Each keeps its own copy, so they can be updated one at a time. Two rooms work together when the first number of their versions is the same.
+
+## The cursor
+
+There is always exactly one mode, and it alone decides who has the mouse.
+
+| Mode | Mouse | What the visitor sees |
+|---|---|---|
+| look | turns the view | crosshair |
+| free | free; keys still walk | "Click to look around" |
+| menu | free | the Esc menu |
+| panel | free | information about a game |
+| opening | free | a loading screen |
+| game | the game's own business | the game, with a bar at the top |
+
+Browsers let go of the mouse on Esc and when the window changes, and refuse it for about a second after Esc. So "look" begins only when the browser reports the capture and ends the moment it reports the release, whatever the cause. A click during that second is remembered and tried again.
+
+- **Esc** opens the menu in a room. In a game it belongs to the game.
+- **F8** leaves a game, and so does the bar at the top. The bar steps aside while a game holds the mouse and is back as soon as the cursor is free.
+- **A click never opens anything.** It only takes the mouse.
+- **"Back to the mall"** is in the corner, in the menu and on the bar whenever you are somewhere else.
+
+`node tests/cursor.mjs <room> <screen that captures the mouse> <screen that doesn't>` walks through 36 changes between these.
+
+## For a game
+
+A game needs to know nothing. It gets its own saves, a loading screen, F8, and a working Quit button. If it wants more, `window.roomkit` offers:
+
+```js
+if (window.roomkit) {
+  roomkit.progress(0.4, 'Building the level');  // the loading screen then waits for ready() or error()
+  roomkit.ready();
+  roomkit.error('No sound device');             // shows "This game didn't start" with a way back
+  roomkit.leave();
+}
+```
+
+## For a room
+
+A zone is a Node3D script with `build(host, data)`, `inside(point)`, `mood()` and `watch(point, here)`, as described at the top of `host.gd`. It adds what can be used with `host.add_target({ … })`. A site offers a zone to others with a `room.json` naming its pack, script and data; the mall fetches that while people walk.
