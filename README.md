@@ -7,7 +7,7 @@ What every 3D room and every game in the mall shares: one cursor, one Esc menu, 
 - `web/game.js` goes into every game's page; `web/kit.css` how it all looks
 - `godot/` the room's side: `host.gd` (rooms, prompts, light), `walker.gd` (walking, jumping, riding), `build.gd` (models, lettering, solid things), `ride.gd` (a pair of escalators any room can use)
 
-`node sync.mjs ../arcade ../mall` copies it into the projects. Each keeps its own copy, so they can be updated one at a time. Two rooms work together when the first number of their versions is the same.
+`node sync.mjs ../arcade ../mall` copies it into the projects. Each keeps its own copy, so they can be updated one at a time. A room can be shown inside another when the first number of their versions is the same and the other's second number is at least as high: update the mall's kit before a room's.
 
 ## The cursor
 
