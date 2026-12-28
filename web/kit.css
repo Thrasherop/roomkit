@@ -14,6 +14,7 @@
 .rk-menu h2,.rk-panel h2,.rk-load h2{margin:0;font-size:26px;line-height:1.15}
 .rk-menu label{display:grid;gap:2px;font-size:14px;color:var(--d)}.rk-menu input{accent-color:var(--b);width:100%;height:26px}
 .rk-keys,.rk-panel dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:8px 0 0;font-size:14px}.rk-keys dt,.rk-panel dt{color:var(--d)}.rk-keys dd,.rk-panel dd{margin:0}
+@media(max-width:560px){.rk-panel dl{grid-template-columns:1fr;gap:0}.rk-panel dd{margin-bottom:8px}}      /* narrow screens: each fact under its name */
 .rk-panel{display:flex;flex-direction:column;width:min(100%,860px);height:min(100%,760px);background:var(--a);border:1px solid #ffffff2a;border-radius:14px;overflow:hidden}
 .rk-panel header{width:100%;max-width:none;margin:0;flex-wrap:nowrap;display:flex;gap:16px;align-items:start;justify-content:space-between;padding:20px 22px 10px}.rk-panel header p{margin:2px 0 0}
 #roomkit .rk-x{font-size:24px;line-height:1;padding:6px 13px}
