@@ -1,0 +1,10 @@
+{
+  "name": "roomkit",
+  "version": "1.6.0",
+  "description": "What every 3D room and every game in the mall shares",
+  "private": true,
+  "type": "module",
+  "bin": { "roomkit": "roomkit.mjs" },
+  "files": ["VERSION", "godot", "web"],
+  "engines": { "node": ">=20.11" }
+}
