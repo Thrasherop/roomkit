@@ -340,5 +340,6 @@ func can_move() -> bool: return not busy and (mode == "look" or mode == "free")
 
 func _on_test(a: Array) -> void:      # used by the tests: put the walker somewhere, or tell what's going on
 	if a.size() in [1, 2]: stand_at(str(a[0]), float(a[1]) if a.size() > 1 else 1.75)
-	if a.size() >= 4: walker.seat = null; walker.global_position = Vector3(float(a[0]), float(a[1]), float(a[2])); walker.velocity = Vector3.ZERO; walker.yaw = float(a[3]); walker.pitch = float(a[4]) if a.size() > 4 else 0.0
+	if a.size() == 6: walker.set_physics_process(false); walker.global_position = Vector3(float(a[0]), float(a[1]) - walker.EYE, float(a[2])); walker.reset_physics_interpolation(); walker.seat = Vector3(float(a[0]), float(a[1]), float(a[2])); walker.yaw = float(a[3]); walker.pitch = float(a[4])      # only the eyes, anywhere: for pictures
+	elif a.size() >= 4: walker.set_physics_process(true); walker.seat = null; walker.global_position = Vector3(float(a[0]), float(a[1]), float(a[2])); walker.velocity = Vector3.ZERO; walker.yaw = float(a[3]); walker.pitch = float(a[4]) if a.size() > 4 else 0.0
 	var p := walker.global_position; js.told(JSON.stringify({"x": p.x, "y": p.y, "z": p.z, "yaw": walker.yaw, "floor": walker.is_on_floor(), "target": target.get("title", ""), "verb": target.get("verb", ""), "busy": busy, "mode": mode, "cross": _cross.visible, "say": _sub.text, "held": str(held.get("id", "")), "seated": walker.seated(), "zone": here.name if here else ""}))

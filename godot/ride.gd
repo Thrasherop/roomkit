@@ -28,7 +28,7 @@ func setup(h: Node3D, tint := {}) -> void:
 	for x: float in [-1.4, 0.0, 1.4]:
 		var w := 0.48 if x == 0.0 else 0.22
 		Build.solid(self, Vector3(x, 0.45, -0.6), Vector3(w, 1.0, 1.24)); Build.solid(self, Vector3(x, UP * 0.5 + 0.1, -5.7), Vector3(w, 1.6, length), Vector3(slope, 0, 0)); Build.solid(self, Vector3(x, UP + 0.45, -10.8), Vector3(w, 1.0, 1.24))
-	Build.solid(self, Vector3(0, 0.9, -8.8), Vector3(3.0, 1.8, 5.0))          # you can't walk under the low end
+	var belly := atan2(4.39, 9.0); Build.solid(self, Vector3(0, 1.855, -5.7) + Vector3(0, cos(belly), sin(belly)) * 0.15, Vector3(3.0, 0.3, Vector2(9.0, 4.39).length()), Vector3(belly, 0, 0)); Build.solid(self, Vector3(0, UP - 0.4, -10.8), Vector3(3.0, 0.3, 1.2))      # its underside stops one where one sees it: nobody gets under the low end
 
 ## Walking onto it: a gentle pull to the middle of the lane, so nobody hangs on the end of a railing.
 func _physics_process(dt: float) -> void:

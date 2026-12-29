@@ -1,6 +1,6 @@
 # Room kit
 
-What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.9.0.
+What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.9.1.
 
 - `web/kit.js` the page's side: cursor, menu, loading, information, sound, touch controls
 - `web/room.js` starts a Godot room in a page and connects it; `web/live.js` shows a light game running on a screen
@@ -12,7 +12,7 @@ What every 3D room and every game in the mall shares: one cursor, one Esc menu, 
 It's a package, but not on npm: a project names a release here in its `package.json`, and its `package-lock.json` fixes the exact commit.
 
 ```json
-"dependencies": { "roomkit": "github:Thrasherop/roomkit#v1.9.0" },
+"dependencies": { "roomkit": "github:Thrasherop/roomkit#v1.9.1" },
 "scripts": { "postinstall": "roomkit", "kit": "roomkit" }
 ```
 
