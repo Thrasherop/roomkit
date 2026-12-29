@@ -34,6 +34,7 @@ var waiting := false
 var note := ""                      # shown under the prompt when there is nothing to use
 var told := ""                      # a short message that goes away by itself, see tell()
 var _told_until := 0
+var _told_at := 0
 var env: Environment
 var sun: DirectionalLight3D
 var fill: DirectionalLight3D
@@ -112,7 +113,7 @@ func _text(size: int) -> Label:
 	l.add_theme_font_size_override("font_size", int(size * k * (0.82 if js and bool(js.touch) else 1.0))); l.add_theme_color_override("font_color", Color.html("fffaf1")); l.add_theme_color_override("font_outline_color", Color(0.09, 0.05, 0.13)); l.add_theme_constant_override("outline_size", int(10 * k)); return l
 
 ## Shows a short message for a moment, also while there is something to use. Afterwards everything is as before.
-func tell(text: String, secs := 4.0) -> void: told = text; _told_until = Time.get_ticks_msec() + int(secs * 1000.0); say()
+func tell(text: String, secs := 4.0) -> void: told = text; _told_at = Time.get_ticks_msec(); _told_until = Time.get_ticks_msec() + int(secs * 1000.0); say()
 
 func say() -> void:
 	var on := (mode == "look" or mode == "free") and not busy; var tap := js != null and bool(js.touch)
@@ -121,7 +122,7 @@ func say() -> void:
 	var o := offer(); var keys: PackedStringArray = []
 	if o.verb != "" and not tap: keys.append("E  " + o.verb)
 	if not target.is_empty() and target.get("info") and not tap: keys.append("I  About it")
-	if not held.is_empty() and not tap: keys.append("Q  " + held.get("away", "put it back"))
+	if not held.is_empty() and not tap and held.get("away", "put it back") != o.verb: keys.append("Q  " + held.get("away", "put it back"))      # not when E says the same
 	if on and not target.is_empty():
 		_hint.text = target.title; _sub.text = "\n".join([told if told != "" else str(target.get("text", "")), "      ".join(keys)]).strip_edges()
 	elif on and (not held.is_empty() or walker.seated()): _sub.text = "\n".join([told, "      ".join(keys)]).strip_edges()
@@ -148,7 +149,9 @@ func _pick() -> void:
 			s -= 0.12 if t.get("seat", false) else 0.0
 		if s > maxf(best, 0.62): best = s; hit = t
 	var sig := str(hit.get("id", "")) + str(hit.get("verb", "")) + str(hit.get("text", "")) + str(held.get("id", "")) + str(held.get("verb", "")) + str(walker.seated())
-	if not is_same(hit, target): looked = 0.0
+	if not is_same(hit, target):
+		looked = 0.0
+		if told != "" and not hit.is_empty() and Time.get_ticks_msec() - _told_at > 700: told = ""      # it was about the last thing
 	target = hit
 	if sig != _said: _said = sig; say()
 
