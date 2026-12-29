@@ -222,14 +222,17 @@
       const end = await watch(frame, me.tell, () => layer === me); if (layer !== me) return; if (end.error) { me.fail(end.error); return; }
       me.tell({ part: 1, text: 'Ready' }); await wait(120); if (layer !== me) return;
       me.classList.add('rk-grow'); running = true; place(me); cursor.set('game'); frame.contentWindow.focus(); await wait(560); if (layer !== me) return;
-      me.classList.remove('rk-grow'); me.cover.remove(); kit.onCovered(); frame.contentWindow.focus();
+      me.classList.remove('rk-grow'); me.cover.remove(); me.show?.(6000); kit.onCovered(); frame.contentWindow.focus();
     };
-    /* The bar over a game. It hides while the game holds the mouse, and is back the moment the cursor is free. */
+    /* The bar over a game. It shows for a few seconds and then leaves the picture to the game, so that no score lies under it. The
+     * mouse at the top edge and Esc bring it back; F8 leaves at any time. With touch there is no other way out, so there a small button stays. */
     function gameBar(s, me) {
       const b = h('div', { class: 'rk-bar rk-wide' }, h('button', { type: 'button', class: 'rk-out', onclick: () => kit.leave() }, '‹ Leave', !touch && h('kbd', {}, 'F8')),
         o.home && h('button', { type: 'button', onclick: () => goHome() }, o.home.label), s.about && h('button', { type: 'button', onclick: () => kit.info(s.about) }, 'About'), !touch && h('button', { type: 'button', onclick: async () => { if (document.fullscreenElement) document.exitFullscreen(); else { await document.documentElement.requestFullscreen().catch(() => {}); navigator.keyboard?.lock?.(['Escape']).catch(() => {}); } frame?.contentWindow.focus(); } }, 'Full screen')); me.append(b);
-      let t = 0; const rest = (ms) => { clearTimeout(t); b.classList.add('rk-wide'); t = setTimeout(() => b.classList.remove('rk-wide'), ms); }; rest(6000); b.onpointerenter = () => rest(4000);
-      const follow = () => { try { const d = frame.contentDocument; if (d.kitFollowed) return; d.kitFollowed = true; d.addEventListener('pointerlockchange', () => { const has = !!d.pointerLockElement; b.classList.toggle('rk-away', has); if (!has) rest(5000); }); } catch {} }; frame.addEventListener('load', follow); follow(); me.bar = b;
+      let t = 0, held = false, over = false; const away = () => { if (over || b.contains(document.activeElement)) return rest(1500); b.classList.remove('rk-wide'); if (!touch) b.classList.add('rk-away'); }, rest = (ms) => { clearTimeout(t); if (held) return; b.classList.remove('rk-away'); b.classList.add('rk-wide'); t = setTimeout(away, ms); }; rest(6000);
+      b.onpointerenter = () => { over = true; rest(4000); }; b.onpointerleave = () => { over = false; };
+      const top = (e) => { if (e.pointerType === 'mouse' && e.clientY < 56) rest(2500); }, esc = (e) => { if (e.code === 'Escape' && !e.repeat) rest(4000); };
+      const follow = () => { try { const d = frame.contentDocument; if (d.kitFollowed) return; d.kitFollowed = true; d.addEventListener('pointermove', top, { capture: true, passive: true }); d.addEventListener('keydown', esc, true); d.addEventListener('pointerlockchange', () => { held = !!d.pointerLockElement; if (held) { clearTimeout(t); b.classList.add('rk-away'); } else rest(5000); }); } catch {} }; frame.addEventListener('load', follow); follow(); me.bar = b; me.show = rest;
     }
     const drop = () => { const f = frame, l = layer; frame = layer = null; running = false; if (!l) return; try { for (const c of f.contentDocument.querySelectorAll('canvas')) (c.getContext('webgl2') ?? c.getContext('webgl'))?.getExtension('WEBGL_lose_context')?.loseContext(); } catch {} l.remove(); };   // give the graphics memory back at once
     kit.leave = async () => {
