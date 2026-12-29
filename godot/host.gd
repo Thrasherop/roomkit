@@ -14,6 +14,7 @@ extends Node3D
 ##   size: Vector2, for flat things like pictures (optional): counts only when the crosshair is on it, and then before all else
 ##   aim: how exactly one must look at it, 0 to 1 (optional; small things and seats: 0.9)
 ##   takes: Array of kinds, take_verb, take_act: Callable (optional): what it does with something you carry, see take()
+##   empty_hand: true if it is only for someone who carries nothing (optional), such as a book on its shelf
 ## Also for zones: add_seat() for anything to sit on, take() to put something into the visitor's hand, sound() for small noises.
 
 const Build := preload("res://kit/build.gd")
@@ -132,7 +133,7 @@ func say() -> void:
 func _pick() -> void:
 	var cam: Camera3D = walker.cam; var fwd := -cam.global_basis.z; var best := 0.0; var hit := {}
 	for t in targets:
-		if not is_instance_valid(t.node) or not (t.node as Node3D).is_visible_in_tree() or walker.cam.is_ancestor_of(t.node) or (t.get("seat", false) and walker.seated()): continue
+		if not is_instance_valid(t.node) or not (t.node as Node3D).is_visible_in_tree() or walker.cam.is_ancestor_of(t.node) or (t.get("seat", false) and walker.seated()) or (t.get("empty_hand", false) and not held.is_empty()): continue
 		if t.has("size"):
 			var a := _aimed(t, cam.global_position, fwd)
 			if a > maxf(best, 0.62): best = a; hit = t
@@ -170,6 +171,8 @@ func _process(dt: float) -> void:
 		var local := z.global_transform.affine_inverse() * p; var is_in: bool = z.has_method("inside") and z.inside(local)
 		if is_in: now = z
 		if z.has_method("watch"): z.watch(local, is_in)
+	if held.has("took") and p.distance_to(held.took) > 1.2:
+		held.erase("took"); for t in targets: if t.node == held.spot: t.reach = 2.4
 	if now and now != here:
 		here = now
 		if js: js.entered(str(now.name))
@@ -230,8 +233,8 @@ func _on_covered(_a: Array) -> void: RenderingServer.render_loop_enabled = false
 func _on_left(_a: Array) -> void:
 	RenderingServer.render_loop_enabled = true; Engine.max_fps = 0
 	if station.is_empty(): return
-	if not held.is_empty(): held.node.visible = true
-	station = {}; fly(home, 0.6, func() -> void: busy = false; walker.settle(); say())
+	if not held.is_empty(): held.node.visible = true; if held.has("low"): create_tween().tween_property(held.node, "transform", held.low, 0.5).set_trans(Tween.TRANS_CUBIC)
+	held.erase("low"); station = {}; fly(home, 0.6, func() -> void: busy = false; walker.settle(); say())
 
 # ---------------------------------------------------------------- sitting
 
@@ -256,6 +259,15 @@ func stand() -> void:
 
 # ---------------------------------------------------------------- carrying one thing
 
+## Opens a station's page on the thing in the hand, such as a book: it comes up before the eyes, and goes down again afterwards.
+func play_held(s: Dictionary, face: Node3D, size: Vector2) -> void:
+	if busy or js == null or held.is_empty(): return
+	busy = true; home = walker.cam.global_transform; station = {"node": face, "size": size}; say(); js.prepare(s.id)
+	var n: Node3D = held.node; held["low"] = n.transform; var view := get_viewport().get_visible_rect().size; var tall := tan(deg_to_rad(walker.cam.fov * 0.5)); var dist := maxf(size.y * 0.5 / tall / 0.78, size.x * 0.5 / (tall * view.x / view.y) / 0.88)
+	var inner := (n.global_transform.orthonormalized().affine_inverse() * face.global_transform.orthonormalized()); inner.origin /= n.scale.x      # where the page is on the thing
+	var t := create_tween(); t.tween_property(n, "transform", Transform3D(Basis.IDENTITY, Vector3(0, 0, -dist)) * inner.affine_inverse(), 0.5).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT); t.tween_callback(_arrived)
+
+
 ## Puts something into the visitor's hand. `thing`: node; kind (for what `takes` it); title; verb and act (what E does with it, optional);
 ## pose: Transform3D in front of the eyes and size: how large it is drawn there (it is held close, so that it never pokes into a wall);
 ## back: false if it has no place to go back to; away: what Q says; gone: Callable, when it was put back.
@@ -264,7 +276,8 @@ func take(thing: Dictionary) -> bool:
 	var n: Node3D = thing.node; held = thing; held["id"] = str(thing.get("id", thing.get("kind", ""))); held["from"] = n.get_parent(); held["was"] = n.transform
 	if thing.get("back", true):
 		var spot := Node3D.new(); held.from.add_child(spot); spot.transform = Transform3D(Basis.IDENTITY, n.position); held["spot"] = spot
-		add_target({"id": "home:" + held.id, "node": spot, "at": thing.get("grip", Vector3.ZERO), "reach": 2.4, "aim": 0.9, "title": str(thing.get("title", "")), "text": "", "verb": "", "takes": [thing.kind], "take_verb": "put it back", "take_act": put_back})
+		held["took"] = walker.global_position      # its place takes it back once you have been away, so that E can use it at once
+		add_target({"id": "home:" + held.id, "node": spot, "at": thing.get("grip", Vector3.ZERO), "reach": 0.0, "aim": 0.9, "title": str(thing.get("title", "")), "text": "", "verb": "", "takes": [thing.kind], "take_verb": "put it back", "take_act": put_back})
 	n.reparent(walker.cam, true); var pose: Transform3D = thing.get("pose", Transform3D(Basis.IDENTITY, Vector3(0.17, -0.16, -0.36))); var size: float = thing.get("size", 0.4)
 	create_tween().tween_property(n, "transform", pose.scaled_local(Vector3.ONE * size), 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT); say(); return true
 

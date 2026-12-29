@@ -35,7 +35,7 @@ Browsers let go of the mouse on Esc and when the window changes, and refuse it f
 ## Using things
 
 - **Sitting:** `host.add_seat(node, [places on the seat], { both_sides, title })`. Only the eyes sit down, so nobody gets stuck. Walking, jumping or E stands up.
-- **Carrying:** `host.take({ node, kind, title, verb, act, pose, size })` puts one thing into the visitor's hand. E uses it, Q puts it back, and so does E at its place. Any target can accept it with `takes: [kind]`, `take_verb` and `take_act`; `host.let_go()` hands it over. It stays in the hand from room to room.
+- **Carrying:** `host.take({ node, kind, title, verb, act, pose, size })` puts one thing into the visitor's hand. E uses it, Q puts it back, and so does E at its place. Any target can accept it with `takes: [kind]`, `take_verb` and `take_act`; `host.let_go()` hands it over. `host.play_held({ id }, face, size)` opens a station's page on it, and `js.save(id)` gives the visitor the `file` of a station. It stays in the hand from room to room.
 - **What E does:** first a target that accepts what you carry, then what you look at, then the thing in your hand, then standing up. On a phone the button follows the same order.
 - **Lamps:** `Build.relight(node, "glow_a", on)`. **Noises:** `host.sound("ding", node)`; they are made in `sounds.gd` and silent when the music is off.
 

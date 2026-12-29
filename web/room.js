@@ -10,7 +10,7 @@ const download = async (r, size, tell) => {
   return new Blob(parts).arrayBuffer();
 };
 // Turns a station's own relative addresses into full ones.
-window.RoomStation = (s, base) => { const full = (p) => p && new URL(p, base).href; s.url = full(s.url); s.cover = full(s.cover); s.warm = s.warm?.map(full); const a = s.about; if (a) { a.picture = full(a.picture); a.prompt = full(a.prompt); a.transcript = full(a.transcript); a.links = a.links?.map((l) => ({ ...l, url: full(l.url) })); } return s; };
+window.RoomStation = (s, base) => { const full = (p) => p && new URL(p, base).href; s.url = full(s.url); s.cover = full(s.cover); s.file = full(s.file); s.warm = s.warm?.map(full); const a = s.about; if (a) { a.picture = full(a.picture); a.prompt = full(a.prompt); a.transcript = full(a.transcript); a.links = a.links?.map((l) => ({ ...l, url: full(l.url) })); } return s; };
 window.RoomPage = async (o) => {
   const canvas = document.getElementById('canvas'), load = document.getElementById('load'), bar = load.querySelector('progress'), msg = load.querySelector('[role=status]');
   const fail = (e) => { console.error(e); bar.hidden = true; msg.textContent = `The 3D room couldn't start. ${e?.message ?? e}`; };
@@ -25,6 +25,7 @@ window.RoomPage = async (o) => {
     prompt(t) { kit.prompt(t); },
     prepare(id) { live?.stop(); room.now = room.stations[id]; kit.prepare(room.now); }, open(x, y, w, h) { kit.open(room.now, { x, y, w, h }); },
     info(id) { kit.info(room.stations[id]?.about); }, warm(id) { kit.warm(room.stations[id]); }, live(id) { live?.show(id && room.stations[id]); },
+    save(id) { const s = room.stations[id]; if (s?.file) RoomKit.h('a', { href: s.file, download: s.file.split('/').pop() }).click(); },      // a file that goes with a station, for taking home
     go(id) { o.go?.(id); }, absolute: (p) => new URL(p, location.href).href,
     // A room offers a list; what is picked comes back through onChosen(id).
     choose(title, list) { kit.choose(title, JSON.parse(list), (id) => room.onChosen(id)); },
