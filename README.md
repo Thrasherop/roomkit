@@ -1,6 +1,6 @@
 # Room kit
 
-What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.8.0.
+What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.9.0.
 
 - `web/kit.js` the page's side: cursor, menu, loading, information, sound, touch controls
 - `web/room.js` starts a Godot room in a page and connects it; `web/live.js` shows a light game running on a screen
@@ -31,6 +31,13 @@ Browsers let go of the mouse on Esc and when the window changes, and refuse it f
 - **"Back to the mall"** is in the corner, in the menu and on the bar whenever you are somewhere else.
 
 `node tests/cursor.mjs <room> <screen that captures the mouse> <screen that doesn't>` walks through 41 changes between these.
+
+## Using things
+
+- **Sitting:** `host.add_seat(node, [places on the seat], { both_sides, title })`. Only the eyes sit down, so nobody gets stuck. Walking, jumping or E stands up.
+- **Carrying:** `host.take({ node, kind, title, verb, act, pose, size })` puts one thing into the visitor's hand. E uses it, Q puts it back, and so does E at its place. Any target can accept it with `takes: [kind]`, `take_verb` and `take_act`; `host.let_go()` hands it over. It stays in the hand from room to room.
+- **What E does:** first a target that accepts what you carry, then what you look at, then the thing in your hand, then standing up. On a phone the button follows the same order.
+- **Lamps:** `Build.relight(node, "glow_a", on)`. **Noises:** `host.sound("ding", node)`; they are made in `sounds.gd` and silent when the music is off.
 
 ## For a game
 

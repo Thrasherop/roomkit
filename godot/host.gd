@@ -12,9 +12,13 @@ extends Node3D
 ##   node, at (Vector3 in the node's space), reach, title, text, verb, act: Callable, info: Callable (optional), warm: Callable (optional),
 ##   front: true if it only counts for someone standing on its +Z side (optional)
 ##   size: Vector2, for flat things like pictures (optional): counts only when the crosshair is on it, and then before all else
+##   aim: how exactly one must look at it, 0 to 1 (optional; small things and seats: 0.9)
+##   takes: Array of kinds, take_verb, take_act: Callable (optional): what it does with something you carry, see take()
+## Also for zones: add_seat() for anything to sit on, take() to put something into the visitor's hand, sound() for small noises.
 
 const Build := preload("res://kit/build.gd")
 const Walker := preload("res://kit/walker.gd")
+const Sounds := preload("res://kit/sounds.gd")
 const MOOD := {"sky": Color(0.1, 0.1, 0.15), "ambient": Color.WHITE, "energy": 0.7, "fog": Color.BLACK, "fog_density": 0.0, "sun": 0.0, "fill": 0.0}
 
 var js: JavaScriptObject
@@ -38,6 +42,7 @@ var busy := false                   # the camera is being moved for the player
 var home: Transform3D
 var home_spot := Transform3D.IDENTITY
 var station := {}
+var held := {}                      # what the visitor carries, see take()
 var looked := 0.0
 var _cbs: Array = []
 var _said := ""
@@ -112,20 +117,22 @@ func say() -> void:
 	var on := (mode == "look" or mode == "free") and not busy; var tap := js != null and bool(js.touch)
 	_cross.visible = mode == "look" and not busy
 	_hint.text = ""; _sub.text = ""
+	var o := offer(); var keys: PackedStringArray = []
+	if o.verb != "" and not tap: keys.append("E  " + o.verb)
+	if not target.is_empty() and target.get("info") and not tap: keys.append("I  About it")
+	if not held.is_empty() and not tap: keys.append("Q  " + held.get("away", "put it back"))
 	if on and not target.is_empty():
-		_hint.text = target.title; var keys: PackedStringArray = []
-		if target.get("verb", "") != "" and not tap: keys.append("E  " + target.verb)
-		if target.get("info") and not tap: keys.append("I  About it")
-		_sub.text = "\n".join([told if told != "" else str(target.get("text", "")), "      ".join(keys)]).strip_edges()
+		_hint.text = target.title; _sub.text = "\n".join([told if told != "" else str(target.get("text", "")), "      ".join(keys)]).strip_edges()
+	elif on and (not held.is_empty() or walker.seated()): _sub.text = "\n".join([told, "      ".join(keys)]).strip_edges()
 	elif on and told != "": _sub.text = told
 	elif on and note != "": _sub.text = note
 	elif on and mode == "free" and not tap: _sub.text = "WASD to walk, Space to jump, Esc for the menu"      # the page itself says "Click to look around"
-	if js: js.prompt(str(target.verb).capitalize() if on and not target.is_empty() and target.get("verb", "") != "" else "")
+	if js: js.prompt(str(o.verb).capitalize() if on else "")
 
 func _pick() -> void:
 	var cam: Camera3D = walker.cam; var fwd := -cam.global_basis.z; var best := 0.0; var hit := {}
 	for t in targets:
-		if not is_instance_valid(t.node) or not (t.node as Node3D).is_visible_in_tree(): continue
+		if not is_instance_valid(t.node) or not (t.node as Node3D).is_visible_in_tree() or walker.cam.is_ancestor_of(t.node) or (t.get("seat", false) and walker.seated()): continue
 		if t.has("size"):
 			var a := _aimed(t, cam.global_position, fwd)
 			if a > maxf(best, 0.62): best = a; hit = t
@@ -135,8 +142,11 @@ func _pick() -> void:
 		if d > t.reach and not in_it: continue
 		if t.get("front", false) and (t.node as Node3D).to_local(cam.global_position).z < t.at.z: continue
 		var s := maxf(fwd.dot(to / maxf(d, 0.01)) - d * 0.03, 0.7 if in_it else 0.0)
+		if t.has("aim"):
+			if fwd.dot(to / maxf(d, 0.01)) < t.aim: continue
+			s -= 0.12 if t.get("seat", false) else 0.0
 		if s > maxf(best, 0.62): best = s; hit = t
-	var sig := str(hit.get("id", "")) + str(hit.get("verb", "")) + str(hit.get("text", ""))
+	var sig := str(hit.get("id", "")) + str(hit.get("verb", "")) + str(hit.get("text", "")) + str(held.get("id", "")) + str(held.get("verb", "")) + str(walker.seated())
 	if not is_same(hit, target): looked = 0.0
 	target = hit
 	if sig != _said: _said = sig; say()
@@ -171,7 +181,15 @@ func _process(dt: float) -> void:
 
 func use() -> void:
 	_pick()                         # you may have moved since the last look
-	if not target.is_empty() and target.has("act") and not busy: (target.act as Callable).call()
+	var o := offer(); if o.has("act") and not busy: (o.act as Callable).call()
+
+## What E does at this moment: something that wants what you carry comes first, then whatever you look at, then the thing in your hand, then standing up.
+func offer() -> Dictionary:
+	if not target.is_empty():
+		if not held.is_empty() and str(held.get("kind", "")) in target.get("takes", []): return {"verb": str(target.take_verb), "act": target.take_act}
+		if target.get("verb", "") != "": return {"verb": str(target.verb), "act": target.get("act", func() -> void: pass)}
+	if held.get("verb", "") != "": return {"verb": str(held.verb), "act": held.act}
+	return {"verb": "stand up", "act": stand} if walker.seated() else {"verb": ""}
 
 func info() -> void:
 	_pick()
@@ -182,6 +200,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 	match ev.physical_keycode:         # clicks never use anything: a click only takes the cursor for looking around
 		KEY_E: use()
 		KEY_I: info()
+		KEY_Q when not held.is_empty(): put_back()
 		_:
 			if here and here.has_method("pressed"): here.pressed(ev.physical_keycode)
 
@@ -190,6 +209,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 ## `screen` is a node whose +Z faces the player; `size` is the picture on it, in metres.
 func play(s: Dictionary, screen: Node3D, size: Vector2) -> void:
 	if busy or js == null: return
+	if not held.is_empty(): held.node.visible = false
 	busy = true; home = walker.cam.global_transform; station = {"node": screen, "size": size}; say(); js.prepare(s.id)
 	var view := get_viewport().get_visible_rect().size; var tall := tan(deg_to_rad(walker.cam.fov * 0.5))
 	var dist := maxf(size.y * 0.5 / tall / 0.78, size.x * 0.5 / (tall * view.x / view.y) / 0.88)
@@ -210,7 +230,67 @@ func _on_covered(_a: Array) -> void: RenderingServer.render_loop_enabled = false
 func _on_left(_a: Array) -> void:
 	RenderingServer.render_loop_enabled = true; Engine.max_fps = 0
 	if station.is_empty(): return
+	if not held.is_empty(): held.node.visible = true
 	station = {}; fly(home, 0.6, func() -> void: busy = false; walker.settle(); say())
+
+# ---------------------------------------------------------------- sitting
+
+## Something to sit on. `spots` are places on the seat, in the node's space; one sits on the nearest and looks along the node's +Z.
+## opts: both_sides (no back: one looks to the side one came from), title, reach, tilt (how far the head is bent, in radians)
+func add_seat(node: Node3D, spots: Array, opts := {}) -> void:
+	var mid := Vector3.ZERO; for s: Vector3 in spots: mid += s / spots.size()
+	var t := {"id": "seat:%d" % targets.size(), "node": node, "at": mid, "reach": opts.get("reach", 2.5), "aim": opts.get("aim", 0.86), "seat": true, "title": opts.get("title", "Bench"), "text": "", "verb": "sit down"}
+	t["act"] = func() -> void:
+		var me := node.to_local(walker.global_position); var best: Vector3 = spots[0]; for s: Vector3 in spots: if s.distance_to(me) < best.distance_to(me): best = s
+		var way := -1.0 if opts.get("both_sides", false) and me.z < 0.0 else 1.0; var look := node.global_basis.orthonormalized() * Vector3(0, 0, way); sit(node.to_global(best) + Vector3(0, 0.75, 0) + look * 0.08, atan2(-look.x, -look.z), opts.get("tilt", -0.06))
+	add_target(t)
+
+## Only the eyes sit down; the body waits where it stood, so nobody can end up inside a table. Walking, jumping or E stands up again.
+func sit(eye: Vector3, yaw: float, pitch := 0.0) -> void:
+	if busy: return
+	say(); fly(Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0)), eye), 0.7, func() -> void: walker.seat = eye; walker.yaw = yaw; walker.pitch = pitch; busy = false; say())
+
+func stand() -> void:
+	if busy or not walker.seated(): return
+	walker.seat = null; fly(Transform3D(Basis.from_euler(Vector3(walker.pitch, walker.yaw, 0)), walker.global_position + Vector3(0, walker.EYE, 0)), 0.45, func() -> void: busy = false; walker.settle(); say())
+
+# ---------------------------------------------------------------- carrying one thing
+
+## Puts something into the visitor's hand. `thing`: node; kind (for what `takes` it); title; verb and act (what E does with it, optional);
+## pose: Transform3D in front of the eyes and size: how large it is drawn there (it is held close, so that it never pokes into a wall);
+## back: false if it has no place to go back to; away: what Q says; gone: Callable, when it was put back.
+func take(thing: Dictionary) -> bool:
+	if not held.is_empty(): tell("Your hands are full. Press Q first." if not (js and bool(js.touch)) else "Your hands are full."); return false
+	var n: Node3D = thing.node; held = thing; held["id"] = str(thing.get("id", thing.get("kind", ""))); held["from"] = n.get_parent(); held["was"] = n.transform
+	if thing.get("back", true):
+		var spot := Node3D.new(); held.from.add_child(spot); spot.transform = Transform3D(Basis.IDENTITY, n.position); held["spot"] = spot
+		add_target({"id": "home:" + held.id, "node": spot, "at": thing.get("grip", Vector3.ZERO), "reach": 2.4, "aim": 0.9, "title": str(thing.get("title", "")), "text": "", "verb": "", "takes": [thing.kind], "take_verb": "put it back", "take_act": put_back})
+	n.reparent(walker.cam, true); var pose: Transform3D = thing.get("pose", Transform3D(Basis.IDENTITY, Vector3(0.17, -0.16, -0.36))); var size: float = thing.get("size", 0.4)
+	create_tween().tween_property(n, "transform", pose.scaled_local(Vector3.ONE * size), 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT); say(); return true
+
+## Takes the thing out of the hand and gives it to whoever asked: they decide what happens to it.
+func let_go() -> Node3D:
+	if held.is_empty(): return null
+	var n: Node3D = held.node; var spot: Variant = held.get("spot"); held = {}; targets = targets.filter(func(t: Dictionary) -> bool: return t.node != spot); if spot: spot.queue_free()
+	say(); return n
+
+func put_back() -> void:
+	if held.is_empty(): return
+	var h := held; var n := let_go(); n.visible = true
+	if h.has("fold"): h.fold.call()
+	if not is_instance_valid(h.from): n.queue_free(); return
+	n.reparent(h.from, true); var t := create_tween(); t.tween_property(n, "transform", h.was, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if h.has("gone"): t.tween_callback(h.gone)
+
+## Throws the thing in the hand to a place (a bin). `spent` of the thing then says where it goes; without one it is gone.
+func discard(to: Vector3) -> void:
+	var h := held; var n := let_go(); if n == null: return
+	n.reparent(self, true); var t := create_tween(); t.tween_property(n, "global_position", to, 0.35).set_trans(Tween.TRANS_QUAD); t.tween_callback(func() -> void: if h.has("spent"): h.spent.call(n) else: n.queue_free())
+
+## A small noise at a place: ding, clunk, splash, puff, bite, sip, swish, thud, win. See sounds.gd.
+func sound(what: String, at: Node3D, loud := -8.0) -> void:
+	if js and bool(js.quiet): return
+	var p := AudioStreamPlayer3D.new(); p.stream = Sounds.make(what); p.volume_db = loud; p.max_distance = 25.0; at.add_child(p); p.play(); p.finished.connect(p.queue_free)
 
 # ---------------------------------------------------------------- from the page
 
@@ -244,5 +324,5 @@ func can_move() -> bool: return not busy and (mode == "look" or mode == "free")
 
 func _on_test(a: Array) -> void:      # used by the tests: put the walker somewhere, or tell what's going on
 	if a.size() in [1, 2]: stand_at(str(a[0]), float(a[1]) if a.size() > 1 else 1.75)
-	if a.size() >= 4: walker.global_position = Vector3(float(a[0]), float(a[1]), float(a[2])); walker.velocity = Vector3.ZERO; walker.yaw = float(a[3]); walker.pitch = float(a[4]) if a.size() > 4 else 0.0
-	var p := walker.global_position; js.told(JSON.stringify({"x": p.x, "y": p.y, "z": p.z, "yaw": walker.yaw, "floor": walker.is_on_floor(), "target": target.get("title", ""), "verb": target.get("verb", ""), "busy": busy, "mode": mode, "cross": _cross.visible, "say": _sub.text, "zone": here.name if here else ""}))
+	if a.size() >= 4: walker.seat = null; walker.global_position = Vector3(float(a[0]), float(a[1]), float(a[2])); walker.velocity = Vector3.ZERO; walker.yaw = float(a[3]); walker.pitch = float(a[4]) if a.size() > 4 else 0.0
+	var p := walker.global_position; js.told(JSON.stringify({"x": p.x, "y": p.y, "z": p.z, "yaw": walker.yaw, "floor": walker.is_on_floor(), "target": target.get("title", ""), "verb": target.get("verb", ""), "busy": busy, "mode": mode, "cross": _cross.visible, "say": _sub.text, "held": str(held.get("id", "")), "seated": walker.seated(), "zone": here.name if here else ""}))

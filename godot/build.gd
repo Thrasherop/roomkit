@@ -48,6 +48,13 @@ static func solid(parent: Node3D, p: Vector3, size: Vector3, turn := Vector3.ZER
 static func post(parent: Node3D, p: Vector3, radius: float, height: float) -> StaticBody3D:
 	var b := StaticBody3D.new(); var c := CollisionShape3D.new(); var s := CylinderShape3D.new(); s.radius = radius; s.height = height; c.shape = s; c.position.y = height * 0.5; b.add_child(c); b.position = p; parent.add_child(b); return b
 
+## Switches a lamp: every part of `root` made of this material (such as glow_a) shines, or is only a dull glass. Nothing else changes.
+static func relight(root: Node3D, n: String, on: bool, tint := {}) -> void:
+	for m: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for i in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(i); if src == null or src.resource_name.get_slice(".", 0) != n: continue
+			m.set_surface_override_material(i, mat(n, tint) if on else mat("off_" + n, {"off_" + n: Color.html(str(tint.get(n, COLORS.get(n, "cccccc")))).darkened(0.72).to_html(false)}))
+
 ## A soft dark patch under furniture: much cheaper than real shadows.
 static func shade(parent: Node3D, p: Vector3, size: Vector2, dark := 0.55) -> void:
 	var m := MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = size * 1.5; m.mesh = pm; m.position = p + Vector3(0, 0.01, 0); var key := "shade%.2f" % dark
