@@ -7,7 +7,24 @@ What every 3D room and every game in the mall shares: one cursor, one Esc menu, 
 - `web/game.js` goes into every game's page; `web/kit.css` how it all looks
 - `godot/` the room's side: `host.gd` (rooms, prompts, light), `walker.gd` (walking, jumping, riding), `build.gd` (models, lettering, solid things), `ride.gd` (a pair of escalators any room can use)
 
-`node sync.mjs ../arcade ../mall` copies it into the projects. Each keeps its own copy, so they can be updated one at a time. A room can be shown inside another when the first number of their versions is the same and the other's second number is at least as high: update the mall's kit before a room's.
+## Using it in a project
+
+It's a package, but not on npm: a project names a release here in its `package.json`, and its `package-lock.json` fixes the exact commit.
+
+```json
+"dependencies": { "roomkit": "github:Thrasherop/roomkit#v1.9.0" },
+"scripts": { "postinstall": "roomkit", "kit": "roomkit" }
+```
+
+- **`npm ci`** fetches it and puts it into `site/kit` and `room/kit`. Both are git-ignored: change the kit here, never there.
+- **Moving to another version:** `npm install github:Thrasherop/roomkit#v1.10.0`, then build and check. Each project does that when it's ready.
+- **Trying changes before a release:** `npm run kit -- ../roomkit` in the project. From then on every build there takes that folder, and says so. `npm run kit -- released` goes back. An image is always built from the release.
+
+**A new release:** change the number in `VERSION`, `package.json`, `web/kit.js`, `web/game.js` and above, commit, then `git tag -a v<version> -m <version>` and push the tag. Never move a tag: the lock files name its commit.
+
+The `.uid` and `.import` files in `godot/` are Godot's own. They're here so that every build gives the same result. After adding a file, open a project that uses the folder in Godot once and copy the new ones over.
+
+**Which versions fit together:** A room can be shown inside another when the first number of their versions is the same and the other's second number is at least as high: update the mall's kit before a room's.
 
 ## The cursor
 
