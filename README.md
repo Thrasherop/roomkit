@@ -1,13 +1,13 @@
 # Room kit
 
-What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.7.0.
+What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.9.0.
 
 - `web/kit.js` the page's side: cursor, menu, loading, information, sound, touch controls
 - `web/room.js` starts a Godot room in a page and connects it; `web/live.js` shows a light game running on a screen
 - `web/game.js` goes into every game's page; `web/kit.css` how it all looks
-- `godot/` the room's side: `host.gd` (rooms, prompts, light), `walker.gd` (walking, jumping, riding), `build.gd` (models, lettering, solid things)
+- `godot/` the room's side: `host.gd` (rooms, prompts, light), `walker.gd` (walking, jumping, riding), `build.gd` (models, lettering, solid things), `ride.gd` (a pair of escalators any room can use)
 
-`node sync.mjs ../arcade ../mall` copies it into the projects. Each keeps its own copy, so they can be updated one at a time. Two rooms work together when the first number of their versions is the same.
+`node sync.mjs ../arcade ../mall` copies it into the projects. Each keeps its own copy, so they can be updated one at a time. A room can be shown inside another when the first number of their versions is the same and the other's second number is at least as high: update the mall's kit before a room's.
 
 ## The cursor
 
@@ -31,6 +31,13 @@ Browsers let go of the mouse on Esc and when the window changes, and refuse it f
 - **"Back to the mall"** is in the corner, in the menu and on the bar whenever you are somewhere else.
 
 `node tests/cursor.mjs <room> <screen that captures the mouse> <screen that doesn't>` walks through 41 changes between these.
+
+## Using things
+
+- **Sitting:** `host.add_seat(node, [places on the seat], { both_sides, title })`. Only the eyes sit down, so nobody gets stuck. Walking, jumping or E stands up.
+- **Carrying:** `host.take({ node, kind, title, verb, act, pose, size })` puts one thing into the visitor's hand. E uses it, Q puts it back, and so does E at its place. Any target can accept it with `takes: [kind]`, `take_verb` and `take_act`; `host.let_go()` hands it over. `host.play_held({ id }, face, size)` opens a station's page on it, and `js.save(id)` gives the visitor the `file` of a station. It stays in the hand from room to room.
+- **What E does:** first a target that accepts what you carry, then what you look at, then the thing in your hand, then standing up. On a phone the button follows the same order.
+- **Lamps:** `Build.relight(node, "glow_a", on)`. **Noises:** `host.sound("ding", node)`; they are made in `sounds.gd` and silent when the music is off.
 
 ## For a game
 

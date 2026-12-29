@@ -19,7 +19,7 @@
 
   let left = false; const leave = () => { if (left) return; if (document.pointerLockElement) document.exitPointerLock(); if (host) host.leave(window); else { left = true; location.href = new URL('../../list/', location.href).href; } };
   const say = (...a) => host?.says(window, ...a);
-  window.roomkit = { version: '1.7.0', id, contexts, leave, progress: (v, text) => say('progress', v, text), ready: () => say('ready'), error: (m) => say('error', String(m)), info: () => host?.info() };
+  window.roomkit = { version: '1.9.0', id, contexts, leave, progress: (v, text) => say('progress', v, text), ready: () => say('ready'), error: (m) => say('error', String(m)), info: () => host?.info() };
   window.arcadeBridge = { exit: leave, contexts };         // the name used before 1.0
   if (live) { HTMLElement.prototype.focus = () => {}; window.focus = () => {}; return; }     // a preview must never take the keyboard from the room
 

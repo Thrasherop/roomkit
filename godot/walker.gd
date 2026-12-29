@@ -13,6 +13,7 @@ var cam: Camera3D
 var yaw := 0.0
 var pitch := 0.0
 var spawn := Vector3(0, 0.1, 0)
+var seat: Variant = null              # where the eyes are while sitting; the body waits where it stood
 var _eye := EYE                      # smoothed, so steps and landings don't jolt
 var _drag := -1
 var _want_jump := 0.0
@@ -23,11 +24,12 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(46); floor_snap_length = 0.35; platform_on_leave = PLATFORM_ON_LEAVE_ADD_VELOCITY
 	cam = Camera3D.new(); cam.fov = 68; cam.near = 0.08; cam.far = 110; cam.top_level = true; add_child(cam); cam.make_current()
 
+func seated() -> bool: return seat is Vector3
 func still() -> void: velocity.x = 0; velocity.z = 0
 func settle() -> void: _eye = EYE; _follow(0.0)
 func jump() -> void: _want_jump = 0.12
 
-func place(p: Vector3, y: float) -> void: global_position = p; spawn = p; yaw = y; pitch = 0.0; velocity = Vector3.ZERO; reset_physics_interpolation(); settle()
+func place(p: Vector3, y: float) -> void: seat = null; global_position = p; spawn = p; yaw = y; pitch = 0.0; velocity = Vector3.ZERO; reset_physics_interpolation(); settle()
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if not host.can_move(): return
@@ -47,6 +49,9 @@ func _physics_process(dt: float) -> void:
 		if Input.is_physical_key_pressed(KEY_A): move.x -= 1.0
 		move.y += Input.get_axis("ui_up", "ui_down"); yaw += Input.get_axis("ui_right", "ui_left") * 1.9 * dt
 		if host.js and bool(host.js.touch): move += Vector2(float(host.js.stickX), float(host.js.stickY))
+	if seated():
+		if move.length() > 0.3 or _want_jump > 0.0: _want_jump = 0.0; host.stand()
+		move = Vector2.ZERO
 	var v := Vector3(move.x, 0, move.y).limit_length().rotated(Vector3.UP, yaw) * (RUN if Input.is_physical_key_pressed(KEY_SHIFT) else WALK)
 	var k := 1.0 - exp(-dt * (14.0 if is_on_floor() else 4.0)); velocity.x = lerpf(velocity.x, v.x, k); velocity.z = lerpf(velocity.z, v.z, k)
 	_last_floor = 0.1 if is_on_floor() else _last_floor - dt; _want_jump -= dt
@@ -71,4 +76,4 @@ func _process(dt: float) -> void:
 
 func _follow(dt: float) -> void:
 	_eye = lerpf(_eye, EYE, 1.0 - exp(-dt * 12.0)) if dt > 0.0 else EYE
-	cam.global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0)), global_position + Vector3(0, _eye, 0))
+	cam.global_transform = Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0)), seat if seated() else global_position + Vector3(0, _eye, 0))
