@@ -9,7 +9,7 @@
  *   home: { label: 'Back to the mall', act, always }     one obvious way back; kit.setAway(true) shows it
  */
 (() => {
-  const VERSION = '1.10.0';
+  const VERSION = '1.11.0';
   const h = (tag, attrs = {}, ...kids) => {      // text always goes in as text, never as HTML
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
@@ -80,14 +80,16 @@
    * so Shift or another layout changes nothing. Everything counts as let go when the window loses the focus or something opens.
    */
   const ACTIONS = { forward: ['KeyW', 'Walk forward', 1], back: ['KeyS', 'Walk back', 2], left: ['KeyA', 'Step left', 4], right: ['KeyD', 'Step right', 8], run: ['ShiftLeft', 'Run', 16], crouch: ['KeyC', 'Crouch', 32],
-    jump: ['Space', 'Jump'], use: ['KeyE', 'Use: play, sit, take'], away: ['KeyQ', 'Put back what you carry'], info: ['KeyI', 'About it'] };
+    jump: ['Space', 'Jump'], use: ['KeyE', 'Use: play, sit, take'], away: ['KeyQ', 'Put back what you carry'], drop: ['KeyG', 'Put it down on the floor'], info: ['KeyI', 'About it'] };
   const ALWAYS = { ArrowUp: 1, ArrowDown: 2, ArrowLeft: 64, ArrowRight: 128 }, TWIN = { ShiftRight: 'ShiftLeft', ControlRight: 'ControlLeft', AltRight: 'AltLeft' }, same = (c) => TWIN[c] ?? c;
   const NAMES = { Space: 'Space', ShiftLeft: 'Shift', Enter: 'Enter', NumpadEnter: 'Num Enter', CapsLock: 'Caps Lock', Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'Page Up', PageDown: 'Page Down', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Backquote: '`', Backslash: '\\', Comma: ',', Period: '.', Slash: '/', IntlBackslash: '<' };
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.target?.isContentEditable;
   class Keys {
     constructor(cursor, taken = []) {
       this.cursor = cursor; this.taken = taken; this.held = new Set(); this.map = {}; this.toggled = 0; this.onAction = () => {}; this.onChange = () => {}; this.asking = null;
-      const kept = store.get('keys', {}), used = new Set(); for (const [a, [std]] of Object.entries(ACTIONS)) { const c = typeof kept[a] === 'string' && !this.refuse(kept[a]) ? kept[a] : std; this.map[a] = c; } for (const c of Object.values(this.map)) { if (used.has(c)) { this.standard(false); break; } used.add(c); }
+      const kept = store.get('keys', {}), used = new Set(), give = (a, c) => { this.map[a] = c; used.add(c); }, chosen = {};
+      for (const a in ACTIONS) if (typeof kept[a] === 'string' && !this.refuse(kept[a]) && !used.has(kept[a])) { chosen[a] = kept[a]; used.add(kept[a]); }      // what someone chose comes first
+      for (const a in ACTIONS) give(a, chosen[a] ?? (used.has(ACTIONS[a][0]) ? 'BVNMPLKJHYUOGQEI'.split('').map((x) => 'Key' + x).find((c) => !used.has(c) && !this.refuse(c)) : ACTIONS[a][0]));      // a newer action whose standard key is taken gets a free one
       navigator.keyboard?.getLayoutMap?.().then((m) => { this.layout = m; this.onChange(); }).catch(() => {});
       const all = { capture: true };
       window.addEventListener('keydown', (e) => this.down(e), all); window.addEventListener('keyup', (e) => this.up(e), all); window.addEventListener('pointerdown', (e) => { if (!e.shiftKey) this.held.delete('ShiftLeft'); }, all);
@@ -179,6 +181,7 @@
     cursor.walks = (c) => keys.walks(c);
     const kit = { version: VERSION, touch, sound, cursor, keys, station: null, onMode() {}, onLeft() {}, onCovered() {}, settings: { speed: store.get('speed', 1) } };
     let layer = null, frame = null, rect = null, running = false, lastPanelFrom = 'free';
+    kit.lacks = new Set(['drop']);      // actions this place doesn't have right now: the menu and the list of keys leave them out
     Object.defineProperty(kit, 'mode', { get: () => cursor.mode }); Object.defineProperty(kit, 'running', { get: () => running });
 
     /* the corner: always visible, never needs the room to be ready */
@@ -210,13 +213,13 @@
         sound.track && h('button', { type: 'button', 'aria-pressed': String(!sound.muted), onclick: (e) => { sound.set('muted', !sound.muted); e.target.textContent = sound.muted ? 'Turn music on' : 'Turn music off'; } }, sound.muted ? 'Turn music on' : 'Turn music off'),
         sound.track && slide('Music volume', sound.volume, 1, (v) => sound.set('volume', v)), !touch && slide('Mouse speed', kit.settings.speed, 2.5, (v) => { kit.settings.speed = Math.max(0.1, v); store.set('speed', kit.settings.speed); }),
         !touch && h('button', { type: 'button', onclick: () => chooseKeys() }, 'Choose your keys'),
-        o.keys && !touch && h('dl', { class: 'rk-keys' }, o.keys.map(([k, v]) => [h('dt', {}, [k].flat().map((x) => ACTIONS[x] ? keys.name(x) : x).join(' ')), h('dd', {}, v)]))));
+        o.keys && !touch && h('dl', { class: 'rk-keys' }, o.keys.filter(([k]) => !kit.lacks.has(k)).map(([k, v]) => [h('dt', {}, [k].flat().map((x) => ACTIONS[x] ? keys.name(x) : x).join(' ')), h('dd', {}, v)]))));
       root.append(sheet); go.focus();
     };
 
     /* choosing keys: click a line, press the new key */
     const chooseKeys = () => { shut(); const say = h('p', { class: 'rk-dim', role: 'status' }, 'Pick a line, then press the new key.'), rows = h('div', { class: 'rk-list rk-keylist' }), back = () => { keys.asking = null; shut(); cursor.set('free'); kit.menu(); };
-      const draw = (sel) => rows.replaceChildren(...Object.entries(ACTIONS).map(([a, [std, label]]) => h('button', { type: 'button', 'data-action': a, 'aria-pressed': String(a === sel), onclick: () => ask(a) }, label, h('kbd', {}, a === sel ? 'press a key' : keys.name(a)))));
+      const draw = (sel) => rows.replaceChildren(...Object.entries(ACTIONS).filter(([a]) => !kit.lacks.has(a)).map(([a, [std, label]]) => h('button', { type: 'button', 'data-action': a, 'aria-pressed': String(a === sel), onclick: () => ask(a) }, label, h('kbd', {}, a === sel ? 'press a key' : keys.name(a)))));
       const ask = (a) => { draw(a); say.textContent = `Press the key for “${ACTIONS[a][1]}”. Esc leaves it as it is.`; rows.querySelector('[aria-pressed=true]').focus();
         keys.asking = (c) => { if (c === 'Escape') { keys.asking = null; draw(); say.textContent = 'Nothing changed.'; } else { const why = keys.refuse(c); if (why) { say.textContent = why + ' Press another one.'; return; } keys.asking = null; const other = keys.set(a, c); draw(); say.textContent = `“${ACTIONS[a][1]}” is now ${keys.name(a)}.` + (other ? ` That was “${ACTIONS[other][1]}”, which is now ${keys.name(other)}.` : ''); } rows.querySelector(`[data-action=${a}]`)?.focus(); }; };
       draw(); const mine = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === mine) back(); } }, h('section', { class: 'rk-panel rk-pick', role: 'dialog', 'aria-label': 'Choose your keys' }, h('header', {}, h('h2', {}, 'Your keys'), h('button', { class: 'rk-x', type: 'button', 'aria-label': 'Close', onclick: back }, '×')), h('div', { class: 'rk-body' }, say, rows,
@@ -298,13 +301,13 @@
 
     /* touch: a stick on the left, look on the right, and two buttons */
     if (touch) {
-      const stick = h('div', { class: 'rk-stick' }, h('i')), use = h('button', { type: 'button', class: 'rk-use', hidden: true }), jump = h('button', { type: 'button', class: 'rk-jump' }, 'Jump'), low = h('button', { type: 'button', class: 'rk-low', 'aria-pressed': 'false' }, 'Crouch'); root.append(stick, use, jump, low); low.onclick = () => { keys.toggled ^= ACTIONS.crouch[2]; low.setAttribute('aria-pressed', String(!!keys.toggled)); };
+      const stick = h('div', { class: 'rk-stick' }, h('i')), use = h('button', { type: 'button', class: 'rk-use', hidden: true }), jump = h('button', { type: 'button', class: 'rk-jump' }, 'Jump'), low = h('button', { type: 'button', class: 'rk-low', 'aria-pressed': 'false' }, 'Crouch'), put = h('button', { type: 'button', class: 'rk-put', hidden: true, onclick: () => keys.onAction('drop') }, 'Put down'); root.append(stick, use, jump, low, put); kit.second = (t) => { put.hidden = !t; put.textContent = t; }; low.onclick = () => { keys.toggled ^= ACTIONS.crouch[2]; low.setAttribute('aria-pressed', String(!!keys.toggled)); };
       let id = null, x0 = 0, y0 = 0; const dot = stick.firstChild; kit.stick = { x: 0, y: 0 };
       stick.addEventListener('pointerdown', (e) => { id = e.pointerId; stick.setPointerCapture(id); const r = stick.getBoundingClientRect(); x0 = r.x + r.width / 2; y0 = r.y + r.height / 2; move(e); });
       const move = (e) => { if (e.pointerId !== id) return; const k = 44; let x = (e.clientX - x0) / k, y = (e.clientY - y0) / k; const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; } kit.stick = { x, y }; dot.style.transform = `translate(${x * k}px,${y * k}px)`; }; const end = (e) => { if (e.pointerId === id) { id = null; kit.stick = { x: 0, y: 0 }; dot.style.transform = ''; } };
       stick.addEventListener('pointermove', move); stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
-      use.onclick = () => kit.onUse?.(); jump.onclick = () => kit.onJump?.(); kit.prompt = (t) => { use.hidden = !t; use.textContent = t; }; const old = cursor.onChange; cursor.onChange = (m, w) => { old(m, w); const on = m === 'free'; stick.hidden = jump.hidden = low.hidden = !on; if (!on) use.hidden = true; };
-    } else kit.prompt = () => {};
+      use.onclick = () => kit.onUse?.(); jump.onclick = () => kit.onJump?.(); kit.prompt = (t) => { use.hidden = !t; use.textContent = t; }; const old = cursor.onChange; cursor.onChange = (m, w) => { old(m, w); const on = m === 'free'; stick.hidden = jump.hidden = low.hidden = !on; if (!on) use.hidden = put.hidden = true; };
+    } else kit.prompt = kit.second = () => {};
     return kit;
   }
   RoomKit.version = VERSION; RoomKit.h = h; RoomKit.about = about; window.RoomKit = RoomKit;
