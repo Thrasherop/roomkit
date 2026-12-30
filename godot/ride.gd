@@ -38,7 +38,9 @@ func _physics_process(dt: float) -> void:
 	var right := -1.0 if up else 1.0; var lane := right if absf(p.x) < 0.4 else signf(p.x); var off := 0.75 * lane - p.x
 	if absf(off) > 0.03: host.walker.global_position += global_basis.x * (clampf(off, -1.0, 1.0) * minf(1.0, dt * 6.0) + signf(off) * minf(absf(off), dt * 0.6))
 
-func _step(i: int, lane: int) -> Transform3D: var d := i * 0.4 + (run if lane == 0 else 0.4 - run) + 0.1; return Transform3D(Basis.IDENTITY, Vector3(0, clampf((d - 1.2) / 9.0, 0.0, 1.0) * UP, -d))
+## A step is 40 cm long and the plates at both ends 42 cm: it begins and ends its way right under them, so nobody sees one come or go.
+const HIDDEN := 0.21
+func _step(i: int, lane: int) -> Transform3D: var d := minf(HIDDEN + i * 0.4 + (run if lane == 0 else 0.4 - run), LONG - HIDDEN); return Transform3D(Basis.IDENTITY, Vector3(0, clampf((d - 1.2) / 9.0, 0.0, 1.0) * UP, -d))
 
 func _process(dt: float) -> void:
 	if not is_visible_in_tree(): return

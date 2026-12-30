@@ -34,6 +34,11 @@ static func mesh_of(path: String, tint := {}) -> Mesh:
 	for i in mesh.get_surface_count(): var src := mesh.surface_get_material(i); mesh.surface_set_material(i, mat(src.resource_name if src else "cream", tint))
 	root.free(); return mesh
 
+## Says that something moves, changes colour, is carried or goes away, so it is never joined with the fixed parts around it (join.gd).
+static func moves(n: Node) -> Node:
+	if n: n.set_meta("moves", true)
+	return n
+
 static func label(t: String, f: Font, max_w: float, max_h: float, c: Color, glow := 1.0) -> Label3D:
 	var l := Label3D.new(); l.text = t; l.font = f; l.font_size = 96; l.outline_size = 0; l.double_sided = false; l.modulate = Color(c.r * glow, c.g * glow, c.b * glow, 1.0)
 	var s := f.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_CENTER, -1, 96); l.pixel_size = minf(max_w / maxf(s.x, 1.0), max_h / maxf(s.y, 1.0)); return l
@@ -44,6 +49,11 @@ static func box(p: Vector3, s: Vector3, n: String, tint := {}) -> MeshInstance3D
 ## Something solid but unseen. The models are only looked at; these are what you bump into and stand on.
 static func solid(parent: Node3D, p: Vector3, size: Vector3, turn := Vector3.ZERO) -> StaticBody3D:
 	var b := StaticBody3D.new(); var c := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = size; c.shape = s; b.add_child(c); b.position = p; b.rotation = turn; parent.add_child(b); return b
+
+## What stops you at a railing, along its foot: `size.x` by `size.z`. It is lower than what one sees: whoever walks into it is stopped,
+## whoever jumps gets over it, and lands on the floor below.
+const RAIL := 0.6
+static func rail(parent: Node3D, p: Vector3, size: Vector2) -> StaticBody3D: return solid(parent, p + Vector3(0, RAIL * 0.5, 0), Vector3(size.x, RAIL, size.y))
 
 static func post(parent: Node3D, p: Vector3, radius: float, height: float) -> StaticBody3D:
 	var b := StaticBody3D.new(); var c := CollisionShape3D.new(); var s := CylinderShape3D.new(); s.radius = radius; s.height = height; c.shape = s; c.position.y = height * 0.5; b.add_child(c); b.position = p; parent.add_child(b); return b
@@ -66,7 +76,7 @@ static func shade(parent: Node3D, p: Vector3, size: Vector2, dark := 0.55) -> vo
 
 ## Loads a picture from this site onto a material, when it arrives.
 static func picture(owner_: Node, url: String, then: Callable) -> void:
-	var r := HTTPRequest.new(); r.accept_gzip = false; owner_.add_child(r)      # the browser has unpacked it already
+	var r := HTTPRequest.new(); r.accept_gzip = false; r.download_chunk_size = 1 << 23; owner_.add_child(r)      # the browser has unpacked it already
 	r.request_completed.connect(func(_a: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 		var img := Image.new(); var ok := FAILED; var u := url.get_slice("?", 0)
 		if code == 200: ok = img.load_webp_from_buffer(body) if u.ends_with("webp") else img.load_png_from_buffer(body) if u.ends_with("png") else img.load_jpg_from_buffer(body)

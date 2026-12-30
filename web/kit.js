@@ -9,7 +9,7 @@
  *   home: { label: 'Back to the mall', act, always }     one obvious way back; kit.setAway(true) shows it
  */
 (() => {
-  const VERSION = '1.9.2';
+  const VERSION = '1.10.0';
   const h = (tag, attrs = {}, ...kids) => {      // text always goes in as text, never as HTML
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
@@ -37,11 +37,11 @@
    */
   class Cursor {
     constructor(canvas, touch) {
-      this.canvas = canvas; this.touch = touch; this.mode = 'free'; this.waiting = false; this.lostAt = -1e9; this.next = null; this.timer = 0; this.wentFull = -1e9; this.dropped = false; this.onChange = () => {};
+      this.canvas = canvas; this.touch = touch; this.mode = 'free'; this.waiting = false; this.lostAt = -1e9; this.next = null; this.timer = 0; this.wentFull = -1e9; this.dropped = false; this.onChange = () => {}; this.walks = () => false;
       document.addEventListener('pointerlockchange', () => this.changed());
       canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0 && this.mode === 'free') this.grab(); });
       window.addEventListener('blur', () => this.stopWaiting());
-      window.addEventListener('keydown', (e) => { if (this.dropped && this.mode === 'free' && !this.waiting && !e.repeat && /^(Key[WASD]|Arrow[A-Za-z]+)$/.test(e.code)) this.grab(2); });
+      window.addEventListener('keydown', (e) => { if (this.dropped && this.mode === 'free' && !this.waiting && !e.repeat && this.walks(e.code)) this.grab(2); });
       document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) this.wentFull = performance.now(); });
     }
     has() { return document.pointerLockElement === this.canvas; }
@@ -72,6 +72,46 @@
     onEscape() {}
     // True once, for the Esc that released the mouse when the browser also passes it on afterwards.
     lateEscape() { const l = this.late && performance.now() - this.lostAt < 250; this.late = false; return l; }
+  }
+
+  /* ---- The keys -------------------------------------------------------------------------------------
+   * The page listens itself, for the whole window, and the room only asks what is down. Godot can't be relied on for that: it hears
+   * nothing while something else has the focus, and a key let go of then stays down for it. Keys go by their place on the keyboard,
+   * so Shift or another layout changes nothing. Everything counts as let go when the window loses the focus or something opens.
+   */
+  const ACTIONS = { forward: ['KeyW', 'Walk forward', 1], back: ['KeyS', 'Walk back', 2], left: ['KeyA', 'Step left', 4], right: ['KeyD', 'Step right', 8], run: ['ShiftLeft', 'Run', 16], crouch: ['KeyC', 'Crouch', 32],
+    jump: ['Space', 'Jump'], use: ['KeyE', 'Use: play, sit, take'], away: ['KeyQ', 'Put back what you carry'], info: ['KeyI', 'About it'] };
+  const ALWAYS = { ArrowUp: 1, ArrowDown: 2, ArrowLeft: 64, ArrowRight: 128 }, TWIN = { ShiftRight: 'ShiftLeft', ControlRight: 'ControlLeft', AltRight: 'AltLeft' }, same = (c) => TWIN[c] ?? c;
+  const NAMES = { Space: 'Space', ShiftLeft: 'Shift', Enter: 'Enter', NumpadEnter: 'Num Enter', CapsLock: 'Caps Lock', Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'Page Up', PageDown: 'Page Down', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Backquote: '`', Backslash: '\\', Comma: ',', Period: '.', Slash: '/', IntlBackslash: '<' };
+  const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.target?.isContentEditable;
+  class Keys {
+    constructor(cursor, taken = []) {
+      this.cursor = cursor; this.taken = taken; this.held = new Set(); this.map = {}; this.toggled = 0; this.onAction = () => {}; this.onChange = () => {}; this.asking = null;
+      const kept = store.get('keys', {}), used = new Set(); for (const [a, [std]] of Object.entries(ACTIONS)) { const c = typeof kept[a] === 'string' && !this.refuse(kept[a]) ? kept[a] : std; this.map[a] = c; } for (const c of Object.values(this.map)) { if (used.has(c)) { this.standard(false); break; } used.add(c); }
+      navigator.keyboard?.getLayoutMap?.().then((m) => { this.layout = m; this.onChange(); }).catch(() => {});
+      const all = { capture: true };
+      window.addEventListener('keydown', (e) => this.down(e), all); window.addEventListener('keyup', (e) => this.up(e), all); window.addEventListener('pointerdown', (e) => { if (!e.shiftKey) this.held.delete('ShiftLeft'); }, all);
+      window.addEventListener('blur', () => this.clear()); document.addEventListener('visibilitychange', () => this.clear()); window.addEventListener('pagehide', () => this.clear());
+    }
+    walking() { return this.cursor.mode === 'look' || this.cursor.mode === 'free'; }
+    down(e) {
+      if (this.asking) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.asking(e.code); return; }
+      const c = same(e.code), a = this.action(c); if (!e.shiftKey && c !== 'ShiftLeft') this.held.delete('ShiftLeft');
+      if (!this.walking() || typing(e) || ((e.ctrlKey || e.metaKey || e.altKey) && !/^(Control|Alt)/.test(c))) return;      // the browser's own, such as Ctrl+W
+      if (a || ALWAYS[c]) this.held.add(c); if (a && !e.repeat && !(ACTIONS[a][2])) this.onAction(a);
+    }
+    up(e) { const c = same(e.code); this.held.delete(c); if (/^Meta/.test(c)) this.clear(); if (!e.shiftKey) this.held.delete('ShiftLeft'); }      // a Mac tells of no key let go while Cmd is down
+    clear() { this.held.clear(); }
+    bits() { let b = this.toggled; for (const c of this.held) { const a = this.action(c); b |= a ? ACTIONS[a][2] ?? 0 : ALWAYS[c] ?? 0; } return b; }
+    action(c) { for (const a in this.map) if (this.map[a] === c) return a; return null; }
+    walks(c) { c = same(c); return !!ALWAYS[c] || ['forward', 'back', 'left', 'right'].includes(this.action(c)); }
+    name(a) { const c = this.map[a] ?? a, l = this.layout?.get(c); return NAMES[c] && !l ? NAMES[c] : (l && l.trim() ? l : c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num ').replace(/(Left|Right)$/, '')).toUpperCase().replace(/^NUM /, 'Num '); }
+    /** Why this key can't be chosen, or ''. */
+    refuse(c) { c = same(c); return c === 'Escape' ? 'Esc is for the menu.' : /^F[0-9]+$/.test(c) ? 'The F keys belong to the browser, and F8 leaves a game.' : /^(Control|Alt|Meta|OS|ContextMenu|Tab|Fn)/.test(c) ? 'That key belongs to the browser: together with another one it can close the page.' : ALWAYS[c] ? 'The arrow keys always walk and turn.' : this.taken.includes(c) ? 'Some rooms use that key for something of their own.' : !c || c === 'Unidentified' ? "The browser doesn't say which key that is." : ''; }
+    /** Gives an action a key. If another one had it, the two change places; returns which. */
+    set(a, c) { c = same(c); const other = Object.keys(this.map).find((x) => x !== a && this.map[x] === c) ?? null; if (other) this.map[other] = this.map[a]; this.map[a] = c; this.keep(); return other; }
+    standard(keep = true) { for (const a in ACTIONS) this.map[a] = ACTIONS[a][0]; if (keep) this.keep(); }
+    keep() { store.set('keys', Object.fromEntries(Object.entries(this.map).filter(([a, c]) => c !== ACTIONS[a][0]))); this.clear(); this.onChange(); }
   }
 
   /* ---- Sound: one switch and one volume for everything the room itself plays */
@@ -135,8 +175,9 @@
   }
 
   function RoomKit(o) {
-    const canvas = o.canvas, touch = matchMedia('(pointer:coarse)').matches, cursor = new Cursor(canvas, touch), sound = new Sound(), root = h('div', { id: 'roomkit' }); (o.root ?? document.body).append(root);
-    const kit = { version: VERSION, touch, sound, cursor, station: null, onMode() {}, onLeft() {}, onCovered() {}, settings: { speed: store.get('speed', 1) } };
+    const canvas = o.canvas, touch = matchMedia('(pointer:coarse)').matches, cursor = new Cursor(canvas, touch), keys = new Keys(cursor, o.roomKeys), sound = new Sound(), root = h('div', { id: 'roomkit' }); (o.root ?? document.body).append(root);
+    cursor.walks = (c) => keys.walks(c);
+    const kit = { version: VERSION, touch, sound, cursor, keys, station: null, onMode() {}, onLeft() {}, onCovered() {}, settings: { speed: store.get('speed', 1) } };
     let layer = null, frame = null, rect = null, running = false, lastPanelFrom = 'free';
     Object.defineProperty(kit, 'mode', { get: () => cursor.mode }); Object.defineProperty(kit, 'running', { get: () => running });
 
@@ -153,7 +194,7 @@
     kit.away = !!o.home?.always; homeBtn.hidden = !kit.away; kit.setAway = (v) => { kit.away = v; homeBtn.hidden = !v; };
     const goHome = async () => { shut(); if (layer) await kit.leave(); else if (cursor.mode !== 'look') cursor.set('free'); o.home.act(); cursor.grab(); };
 
-    cursor.onChange = (mode, waiting) => { corner.hidden = mode === 'game' || mode === 'opening'; drawLook(mode, waiting); if (mode === 'look' || mode === 'free') canvas.focus({ preventScroll: true }); kit.onMode(mode, waiting); };
+    cursor.onChange = (mode, waiting) => { if (mode !== 'look' && mode !== 'free') keys.clear(); corner.hidden = mode === 'game' || mode === 'opening'; drawLook(mode, waiting); if (mode === 'look' || mode === 'free') canvas.focus({ preventScroll: true }); kit.onMode(mode, waiting); };
     cursor.onEscape = () => kit.menu();
 
     /* the Esc menu */
@@ -168,18 +209,28 @@
         h('button', { type: 'button', onclick: async () => { shut(); cursor.set('free'); await (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); await wait(350); if (cursor.mode === 'free') cursor.grab(2); } }, document.fullscreenElement ? 'Leave full screen' : 'Full screen'),
         sound.track && h('button', { type: 'button', 'aria-pressed': String(!sound.muted), onclick: (e) => { sound.set('muted', !sound.muted); e.target.textContent = sound.muted ? 'Turn music on' : 'Turn music off'; } }, sound.muted ? 'Turn music on' : 'Turn music off'),
         sound.track && slide('Music volume', sound.volume, 1, (v) => sound.set('volume', v)), !touch && slide('Mouse speed', kit.settings.speed, 2.5, (v) => { kit.settings.speed = Math.max(0.1, v); store.set('speed', kit.settings.speed); }),
-        o.keys && !touch && h('dl', { class: 'rk-keys' }, o.keys.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]))));
+        !touch && h('button', { type: 'button', onclick: () => chooseKeys() }, 'Choose your keys'),
+        o.keys && !touch && h('dl', { class: 'rk-keys' }, o.keys.map(([k, v]) => [h('dt', {}, [k].flat().map((x) => ACTIONS[x] ? keys.name(x) : x).join(' ')), h('dd', {}, v)]))));
       root.append(sheet); go.focus();
     };
+
+    /* choosing keys: click a line, press the new key */
+    const chooseKeys = () => { shut(); const say = h('p', { class: 'rk-dim', role: 'status' }, 'Pick a line, then press the new key.'), rows = h('div', { class: 'rk-list rk-keylist' }), back = () => { keys.asking = null; shut(); cursor.set('free'); kit.menu(); };
+      const draw = (sel) => rows.replaceChildren(...Object.entries(ACTIONS).map(([a, [std, label]]) => h('button', { type: 'button', 'data-action': a, 'aria-pressed': String(a === sel), onclick: () => ask(a) }, label, h('kbd', {}, a === sel ? 'press a key' : keys.name(a)))));
+      const ask = (a) => { draw(a); say.textContent = `Press the key for “${ACTIONS[a][1]}”. Esc leaves it as it is.`; rows.querySelector('[aria-pressed=true]').focus();
+        keys.asking = (c) => { if (c === 'Escape') { keys.asking = null; draw(); say.textContent = 'Nothing changed.'; } else { const why = keys.refuse(c); if (why) { say.textContent = why + ' Press another one.'; return; } keys.asking = null; const other = keys.set(a, c); draw(); say.textContent = `“${ACTIONS[a][1]}” is now ${keys.name(a)}.` + (other ? ` That was “${ACTIONS[other][1]}”, which is now ${keys.name(other)}.` : ''); } rows.querySelector(`[data-action=${a}]`)?.focus(); }; };
+      draw(); const mine = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === mine) back(); } }, h('section', { class: 'rk-panel rk-pick', role: 'dialog', 'aria-label': 'Choose your keys' }, h('header', {}, h('h2', {}, 'Your keys'), h('button', { class: 'rk-x', type: 'button', 'aria-label': 'Close', onclick: back }, '×')), h('div', { class: 'rk-body' }, say, rows,
+        h('div', { class: 'rk-row' }, h('button', { type: 'button', class: 'rk-main', onclick: back }, 'Done'), h('button', { type: 'button', onclick: () => { keys.asking = null; keys.standard(); draw(); say.textContent = 'The standard keys are back.'; } }, 'Standard keys'))))); mine.close = back; sheet = mine; root.append(mine); rows.querySelector('button').focus(); };
 
     /* the information panel; over the room or over a running game */
     kit.info = (a) => { if (!a) return; shut(); const over = running; lastPanelFrom = over ? 'game' : 'free'; if (!over) cursor.release('panel');
       const close = (esc) => { shut(); if (over) frame?.contentWindow.focus(); else { cursor.set('free'); esc === true ? cursor.grabAfterEscape() : cursor.grab(); } }; sheet = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === sheet) close(); } }, about(a, close)); sheet.close = close; root.append(sheet); sheet.querySelector('.rk-body').focus(); };
 
-    /* an empty panel for a room's own script: const p = kit.panel('Title'); p.fill(node, node); p.close() */
-    kit.panel = (title) => { if (!['look', 'free'].includes(cursor.mode)) return null; shut(); cursor.release('panel'); const body = h('div', { class: 'rk-body' }), mine = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === mine) close(); } });
-      const close = (esc) => { if (sheet !== mine) return; shut(); cursor.set('free'); esc === true ? cursor.grabAfterEscape() : cursor.grab(); };
-      mine.append(h('section', { class: 'rk-panel rk-pick', role: 'dialog', 'aria-label': title }, h('header', {}, h('h2', {}, title), h('button', { class: 'rk-x', type: 'button', 'aria-label': 'Close', onclick: close }, '×')), body)); sheet = mine; mine.close = close; root.append(mine);
+    /* an empty panel for a room's own script: const p = kit.panel('Title'); p.fill(node, node); p.close()
+     * how: { wide: true } for something large, { closed() {} } to hear when it goes, whatever closed it */
+    kit.panel = (title, how = {}) => { if (!['look', 'free'].includes(cursor.mode)) return null; shut(); cursor.release('panel'); const body = h('div', { class: 'rk-body' }), mine = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === mine) close(); } });
+      const close = (esc) => { if (sheet !== mine) return; shut(); how.closed?.(); cursor.set('free'); esc === true ? cursor.grabAfterEscape() : cursor.grab(); };
+      mine.append(h('section', { class: how.wide ? 'rk-panel rk-broad' : 'rk-panel rk-pick', role: 'dialog', 'aria-label': title }, h('header', {}, h('h2', {}, title), h('button', { class: 'rk-x', type: 'button', 'aria-label': 'Close', onclick: close }, '×')), body)); sheet = mine; mine.close = close; root.append(mine);
       return { close, fill(...nodes) { if (sheet !== mine) return; body.replaceChildren(...nodes.flat(9).filter((x) => x)); (body.querySelector('[autofocus]') ?? body.querySelector('input,button,a'))?.focus(); }, get open() { return sheet === mine; } }; };
     /* something that isn't ours covers the room, such as another program's viewer: gives it the mouse and rests. Returns how to come back. */
     kit.outside = () => { if (!['look', 'free'].includes(cursor.mode)) return null; shut(); cursor.release('panel'); kit.onCovered(); let gone = false;
@@ -193,7 +244,7 @@
       sheet = h('div', { class: 'rk-shade', onclick: (e) => { if (e.target === sheet) close(); } }, h('section', { class: 'rk-panel rk-pick', role: 'dialog', 'aria-label': title }, h('header', {}, h('h2', {}, title), h('button', { class: 'rk-x', type: 'button', 'aria-label': 'Close', onclick: close }, '×')), h('div', { class: 'rk-body' }, list.length > 6 && find, rows))); sheet.close = close; root.append(sheet); (list.length > 6 && !touch ? find : rows.querySelector('button'))?.focus(); };
 
     // Godot keeps every key that reaches it. The browser's own (reload, address, full screen, tools) never get that far.
-    for (const t of ['keydown', 'keyup']) window.addEventListener(t, (e) => { if ((e.target === canvas || e.target?.classList?.contains('ime')) && (e.ctrlKey || e.metaKey || e.altKey || /^F(?!8$)[0-9]+$/.test(e.code))) e.stopImmediatePropagation(); }, { capture: true });
+    for (const t of ['keydown']) window.addEventListener(t, (e) => { if ((e.target === canvas || e.target?.classList?.contains('ime')) && (e.ctrlKey || e.metaKey || e.altKey || /^F(?!8$)[0-9]+$/.test(e.code))) e.stopImmediatePropagation(); }, { capture: true });
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape' && !e.repeat) {
         if (cursor.has()) { cursor.lostAt = performance.now(); cursor.late = false; cursor.release('free'); kit.menu(); e.preventDefault(); return; }       // some browsers pass Esc on instead of releasing
@@ -234,10 +285,12 @@
       const top = (e) => { if (e.pointerType === 'mouse' && e.clientY < 56) rest(2500); }, esc = (e) => { if (e.code === 'Escape' && !e.repeat) rest(4000); };
       const follow = () => { try { const d = frame.contentDocument; if (d.kitFollowed) return; d.kitFollowed = true; d.addEventListener('pointermove', top, { capture: true, passive: true }); d.addEventListener('keydown', esc, true); d.addEventListener('pointerlockchange', () => { held = !!d.pointerLockElement; if (held) { clearTimeout(t); b.classList.add('rk-away'); } else rest(5000); }); } catch {} }; frame.addEventListener('load', follow); follow(); me.bar = b; me.show = rest;
     }
+    // A game may still have something to write down, such as a score from this very moment: window.roomkitSave says when it's done.
+    const saving = (f) => { try { return Promise.race([Promise.resolve(f.contentWindow.roomkitSave?.()).catch(() => {}), wait(2500)]); } catch { return null; } };
     const drop = () => { const f = frame, l = layer; frame = layer = null; running = false; if (!l) return; try { for (const c of f.contentDocument.querySelectorAll('canvas')) (c.getContext('webgl2') ?? c.getContext('webgl'))?.getExtension('WEBGL_lose_context')?.loseContext(); } catch {} l.remove(); };   // give the graphics memory back at once
     kit.leave = async () => {
       if (!layer) return; const me = layer, was = running; shut(); if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); try { frame.contentDocument.exitPointerLock(); } catch {}
-      me.bar?.remove(); kit.onLeft(); if (was) { running = false; me.classList.add('rk-grow'); place(me); await wait(520); }
+      me.bar?.remove(); const saved = was && saving(frame); kit.onLeft(); if (was) { running = false; me.classList.add('rk-grow'); place(me); await wait(520); await saved; }
       if (layer === me) drop(); kit.station = null; sound.set('duck', 1); cursor.set('free'); cursor.grab();
     };
     window.roomkitHost = { version: VERSION, says: (win, what, v, text) => { if (frame && win === frame.contentWindow) frame.kitSays(what, v, text); }, leave: (win) => { if (frame && win === frame.contentWindow) kit.leave(); }, info: () => kit.station?.about && kit.info(kit.station.about), frame: (...a) => o.onFrame?.(...a) };
@@ -245,12 +298,12 @@
 
     /* touch: a stick on the left, look on the right, and two buttons */
     if (touch) {
-      const stick = h('div', { class: 'rk-stick' }, h('i')), use = h('button', { type: 'button', class: 'rk-use', hidden: true }), jump = h('button', { type: 'button', class: 'rk-jump' }, 'Jump'); root.append(stick, use, jump);
+      const stick = h('div', { class: 'rk-stick' }, h('i')), use = h('button', { type: 'button', class: 'rk-use', hidden: true }), jump = h('button', { type: 'button', class: 'rk-jump' }, 'Jump'), low = h('button', { type: 'button', class: 'rk-low', 'aria-pressed': 'false' }, 'Crouch'); root.append(stick, use, jump, low); low.onclick = () => { keys.toggled ^= ACTIONS.crouch[2]; low.setAttribute('aria-pressed', String(!!keys.toggled)); };
       let id = null, x0 = 0, y0 = 0; const dot = stick.firstChild; kit.stick = { x: 0, y: 0 };
       stick.addEventListener('pointerdown', (e) => { id = e.pointerId; stick.setPointerCapture(id); const r = stick.getBoundingClientRect(); x0 = r.x + r.width / 2; y0 = r.y + r.height / 2; move(e); });
       const move = (e) => { if (e.pointerId !== id) return; const k = 44; let x = (e.clientX - x0) / k, y = (e.clientY - y0) / k; const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; } kit.stick = { x, y }; dot.style.transform = `translate(${x * k}px,${y * k}px)`; }; const end = (e) => { if (e.pointerId === id) { id = null; kit.stick = { x: 0, y: 0 }; dot.style.transform = ''; } };
       stick.addEventListener('pointermove', move); stick.addEventListener('pointerup', end); stick.addEventListener('pointercancel', end);
-      use.onclick = () => kit.onUse?.(); jump.onclick = () => kit.onJump?.(); kit.prompt = (t) => { use.hidden = !t; use.textContent = t; }; const old = cursor.onChange; cursor.onChange = (m, w) => { old(m, w); const on = m === 'free'; stick.hidden = jump.hidden = !on; if (!on) use.hidden = true; };
+      use.onclick = () => kit.onUse?.(); jump.onclick = () => kit.onJump?.(); kit.prompt = (t) => { use.hidden = !t; use.textContent = t; }; const old = cursor.onChange; cursor.onChange = (m, w) => { old(m, w); const on = m === 'free'; stick.hidden = jump.hidden = low.hidden = !on; if (!on) use.hidden = true; };
     } else kit.prompt = () => {};
     return kit;
   }
