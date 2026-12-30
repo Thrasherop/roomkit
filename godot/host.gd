@@ -20,7 +20,8 @@ extends Node3D
 const Build := preload("res://kit/build.gd")
 const Walker := preload("res://kit/walker.gd")
 const Sounds := preload("res://kit/sounds.gd")
-const MOOD := {"sky": Color(0.1, 0.1, 0.15), "ambient": Color.WHITE, "energy": 0.7, "fog": Color.BLACK, "fog_density": 0.0, "sun": 0.0, "fill": 0.0}
+const Join := preload("res://kit/join.gd")
+const MOOD := {"sky": Color(0.1, 0.1, 0.15), "ambient": Color.WHITE, "energy": 0.7, "fog": Color.BLACK, "fog_density": 0.0, "sun": 0.0, "fill": 0.0, "sun_color": Color(1.0, 0.851, 0.659), "fill_color": Color(0.659, 0.769, 1.0)}
 
 var js: JavaScriptObject
 var data: Dictionary = {}
@@ -59,18 +60,105 @@ func _ready() -> void:
 	if parsed is Dictionary: data = parsed
 	_light(); _hud()
 	walker = Walker.new(); walker.host = self; add_child(walker)
+	if js and float(js.density) >= 1.75: _sharp = 2; get_viewport().scaling_3d_scale = SHARP[_sharp]      # a Retina screen has four pixels where others have one
 	if js:
-		for pair: Array in [["onMode", _on_mode], ["onLeft", _on_left], ["onCovered", _on_covered], ["onUse", _on_use], ["onJump", _on_jump], ["onPack", _on_pack], ["onLoading", _on_loading], ["onChosen", _on_chosen], ["onHome", _on_home], ["onTest", _on_test]]:
+		for pair: Array in [["onMode", _on_mode], ["onLeft", _on_left], ["onCovered", _on_covered], ["onUse", _on_use], ["onJump", _on_jump], ["onKey", _on_key], ["onKeys", _on_keys], ["onPack", _on_pack], ["onLoading", _on_loading], ["onChosen", _on_chosen], ["onHome", _on_home], ["onTest", _on_test]]:
 			var cb := JavaScriptBridge.create_callback(pair[1]); _cbs.append(cb); js[pair[0]] = cb
 	start()
-	if js: js.ready()
+	if js: _first_pictures()
+
+## The page takes its loading screen away when the first pictures are really there: their shaders take a moment.
+func _first_pictures() -> void:
+	var todo: Array = []; for z in zones: todo.append_array(_shaders(z, true))
+	for k: Array in todo: _speck(k); await RenderingServer.frame_post_draw
+	_speck([]); for i in 2: await RenderingServer.frame_post_draw
+	js.ready()
 
 ## The project's own main script extends this and puts its first zones here.
 func start() -> void: pass
 
-func add_zone(z: Node3D, at: Transform3D, zone_data: Dictionary) -> void:
+## Builds a room. In a page its fixed parts are then joined (join.gd) and its shaders made ready, a little in every frame, and only then
+## is it shown: `then` is called at that moment. `at_once` does all of it now, for a room that is there from the start.
+func add_zone(z: Node3D, at: Transform3D, zone_data: Dictionary, then := Callable(), at_once := false) -> void:
 	z.transform = at; add_child(z); zones.append(z)
 	if z.has_method("build"): z.build(self, zone_data)
+	if js == null: if then.is_valid(): then.call(); return
+	join(z); for n: Node in z.find_children("*", "Node3D", true, false): if n.has_meta("joins"): join(n)
+	if at_once:
+		while not _work.is_empty(): Join.step(_work.pop_front(), 1e6)
+		if then.is_valid(): then.call()
+	else: _coming.append({"zone": z, "then": then, "warm": null}); z.visible = false
+
+# ---------------------------------------------------------------- getting a room ready without anyone noticing
+
+var _work: Array = []                # Join.Work, one after the other
+var _coming: Array = []              # rooms that aren't shown yet
+var _specks: Node3D                  # what is drawn for one frame, too small to see, to have its shader ready
+
+## Joins the fixed parts in `root`. Also for something that arrives later, such as a machine's own cabinet.
+func join(root: Node3D, then := Callable()) -> void: if js: _work.append(Join.begin(root, piece_size(root), then))
+## How large the pieces are. A piece can have at most 8 lamps on it, so where there are many it must be small; a room with fewer lamps
+## says so with the metadata "joins", a Vector3.
+func piece_size(root: Node3D) -> Vector3: return root.get_meta("joins") if root.has_meta("joins") and root.get_meta("joins") is Vector3 else Vector3(9, 4.55, 9)
+
+func _prepare(dt: float) -> void:
+	if not _work.is_empty():
+		if Join.step(_work[0], 2.5): _work.pop_front()
+		return
+	if _coming.is_empty(): return
+	var c: Dictionary = _coming[0]; var z: Node3D = c.zone
+	if c.warm == null: c.warm = _shaders(z, not z.find_children("*", "OmniLight3D", true, false).is_empty()); c.rest = 0.0
+	c.rest -= dt
+	if c.rest > 0.0: return
+	if not c.warm.is_empty(): _speck(c.warm.pop_back()); c.rest = 0.04; return
+	_speck([]); z.visible = true; _coming.pop_front(); if (c.then as Callable).is_valid(): c.then.call()
+
+## One of every kind of shader in there: [material or lettering, drawn many at once, with a lamp on it]. The engine makes a shader when it
+## first draws something with it, and another one for the same thing in the light of a lamp.
+func _shaders(z: Node3D, lamps: bool) -> Array:
+	var kinds := {}; var add := func(m: Variant, many: bool, k: String) -> void: if m: for lamp: bool in ([false, true] if lamps else [false]): kinds.get_or_add("%s %s %s" % [k, many, lamp], [m, many, lamp])
+	for g: GeometryInstance3D in z.find_children("*", "GeometryInstance3D", true, false):
+		if g.layers == 0: continue
+		if g is MeshInstance3D and g.mesh: for i in g.mesh.get_surface_count(): var m: Material = g.get_active_material(i); add.call(m, false, _kind(m))
+		elif g is MultiMeshInstance3D and g.multimesh and g.multimesh.mesh: for i in g.multimesh.mesh.get_surface_count(): var m: Material = g.material_override if g.material_override else g.multimesh.mesh.surface_get_material(i); add.call(m, true, _kind(m))
+		elif g is Label3D: add.call(g, false, "label %d %s %s" % [g.billboard, g.double_sided, g.no_depth_test])
+	return kinds.values()
+
+func _kind(m: Material) -> String:
+	if m is ShaderMaterial: return str((m as ShaderMaterial).shader.get_rid().get_id()) if (m as ShaderMaterial).shader else ""
+	if m is StandardMaterial3D: var s := m as StandardMaterial3D; return "%d %d %d %d %d %s %s %s %s" % [s.transparency, s.shading_mode, s.cull_mode, s.blend_mode, s.billboard_mode, s.albedo_texture != null, s.disable_fog, s.vertex_color_use_as_albedo, s.emission_enabled]
+	return ""
+
+## Draws one of them right before the eyes, a tenth of a millimetre large.
+func _speck(k: Array) -> void:
+	if _specks == null: _specks = Node3D.new(); walker.cam.add_child(_specks); _specks.position = Vector3(0, 0, -0.4); var lamp := OmniLight3D.new(); lamp.position.x = 0.05; lamp.omni_range = 0.04; lamp.light_energy = 0.001; _specks.add_child(lamp)
+	for i in range(1, _specks.get_child_count()): _specks.get_child(i).queue_free()
+	if k.is_empty(): _specks.queue_free(); _specks = null; return
+	var g: GeometryInstance3D; var box := BoxMesh.new(); box.size = Vector3.ONE * 0.0001
+	if k[0] is Label3D: g = Label3D.new(); g.text = "."; g.font = k[0].font; g.billboard = k[0].billboard; g.double_sided = k[0].double_sided; g.no_depth_test = k[0].no_depth_test; g.pixel_size = 0.00001
+	elif k[1]: g = MultiMeshInstance3D.new(); g.multimesh = MultiMesh.new(); g.multimesh.transform_format = MultiMesh.TRANSFORM_3D; g.multimesh.mesh = box; g.multimesh.instance_count = 1; g.multimesh.set_instance_transform(0, Transform3D.IDENTITY); g.material_override = k[0]
+	else: g = MeshInstance3D.new(); g.mesh = box; g.material_override = k[0]
+	g.position.x = 0.05 if k[2] else -0.05; _specks.add_child(g)
+
+# ---------------------------------------------------------------- as sharp as this computer can keep up with
+
+const SHARP: Array[float] = [1.0, 0.85, 0.7, 0.6, 0.5]
+var _sharp := 0
+var _frames := 0
+var _since := 0.0
+var _before := 0.0                    # how long a frame took before the last step down
+var _settled := false
+
+## Only the 3D picture gets coarser, never the lettering. A step is kept only if it helped: if the processor is what's slow, it wouldn't.
+func _sharpness(dt: float) -> void:
+	if js == null or _settled or not _coming.is_empty() or not _work.is_empty() or busy or dt > 0.25: _frames = 0; _since = 0.0; return
+	_frames += 1; _since += dt
+	if _since < 1.5: return
+	var took := _since / _frames; _frames = 0; _since = 0.0
+	if _before > 0.0 and took > _before * 0.93: _sharp -= 1; _settled = true
+	elif took < 1.0 / 50.0 or _sharp == SHARP.size() - 1: _before = 0.0; return
+	else: _before = took; _sharp += 1
+	get_viewport().scaling_3d_scale = SHARP[_sharp]
 
 func add_target(t: Dictionary) -> void: targets.append(t)
 
@@ -87,7 +175,7 @@ func _light() -> void:
 
 func _show_mood() -> void:
 	env.background_color = mood.sky; env.ambient_light_color = mood.ambient; env.ambient_light_energy = mood.energy; env.fog_light_color = mood.fog; env.fog_density = mood.fog_density
-	sun.light_energy = mood.sun; fill.light_energy = mood.fill
+	sun.light_energy = mood.sun; fill.light_energy = mood.fill; sun.light_color = mood.sun_color; fill.light_color = mood.fill_color
 
 func _blend_mood(dt: float) -> void:
 	var goal := MOOD.duplicate()
@@ -120,15 +208,15 @@ func say() -> void:
 	_cross.visible = mode == "look" and not busy
 	_hint.text = ""; _sub.text = ""
 	var o := offer(); var keys: PackedStringArray = []
-	if o.verb != "" and not tap: keys.append("E  " + o.verb)
-	if not target.is_empty() and target.get("info") and not tap: keys.append("I  About it")
-	if not held.is_empty() and not tap and held.get("away", "put it back") != o.verb: keys.append("Q  " + held.get("away", "put it back"))      # not when E says the same
+	if o.verb != "" and not tap: keys.append(key("use") + "  " + o.verb)
+	if not target.is_empty() and target.get("info") and not tap: keys.append(key("info") + "  About it")
+	if not held.is_empty() and not tap and held.get("away", "put it back") != o.verb: keys.append(key("away") + "  " + held.get("away", "put it back"))      # not when the other key says the same
 	if on and not target.is_empty():
 		_hint.text = target.title; _sub.text = "\n".join([told if told != "" else str(target.get("text", "")), "      ".join(keys)]).strip_edges()
 	elif on and (not held.is_empty() or walker.seated()): _sub.text = "\n".join([told, "      ".join(keys)]).strip_edges()
 	elif on and told != "": _sub.text = told
 	elif on and note != "": _sub.text = note
-	elif on and mode == "free" and not tap: _sub.text = "WASD to walk, Space to jump, Esc for the menu"      # the page itself says "Click to look around"
+	elif on and mode == "free" and not tap: _sub.text = "%s to walk, %s to jump, Esc for the menu" % ["".join(["forward", "left", "back", "right"].map(key)) if _short() else " ".join(["forward", "left", "back", "right"].map(key)), key("jump")]      # the page itself says "Click to look around"
 	if js: js.prompt(str(o.verb).capitalize() if on else "")
 
 func _pick() -> void:
@@ -169,8 +257,9 @@ func _aimed(t: Dictionary, from: Vector3, fwd: Vector3) -> float:
 
 func _process(dt: float) -> void:
 	if told != "" and Time.get_ticks_msec() > _told_until: told = ""; say()
-	var p := walker.global_position; var now: Node3D = null
+	_prepare(dt); _sharpness(dt); var p := walker.global_position; var now: Node3D = null
 	for z in zones:
+		if _coming.any(func(c: Dictionary) -> bool: return c.zone == z): continue
 		var local := z.global_transform.affine_inverse() * p; var is_in: bool = z.has_method("inside") and z.inside(local)
 		if is_in: now = z
 		if z.has_method("watch"): z.watch(local, is_in)
@@ -203,12 +292,25 @@ func info() -> void:
 
 func _unhandled_input(ev: InputEvent) -> void:
 	if busy or not (mode == "look" or mode == "free") or not (ev is InputEventKey) or not ev.pressed or ev.echo: return
-	match ev.physical_keycode:         # clicks never use anything: a click only takes the cursor for looking around
-		KEY_E: use()
-		KEY_I: info()
-		KEY_Q when not held.is_empty(): put_back()
-		_:
-			if here and here.has_method("pressed"): here.pressed(ev.physical_keycode)
+	if js == null: if ev.physical_keycode in OWN: _act(OWN[ev.physical_keycode]); return      # in a page these come through _on_key: there the visitor chooses them
+	if here and here.has_method("pressed"): here.pressed(ev.physical_keycode)
+
+const OWN := {KEY_E: "use", KEY_I: "info", KEY_Q: "away", KEY_SPACE: "jump"}
+## Clicks never use anything: a click only takes the cursor for looking around.
+func _act(what: String) -> void:
+	match what:
+		"use": use()
+		"info": info()
+		"away": if not held.is_empty(): put_back()
+
+func _on_key(a: Array) -> void:
+	if busy or not (mode == "look" or mode == "free"): return
+	if str(a[0]) == "jump": walker.jump()
+	else: _act(str(a[0]))
+func _on_keys(_a: Array) -> void: _said = ""; say()
+## What it says on the key for this, for prompts: use, info, away, jump, crouch, run, forward, back, left, right.
+func key(what: String) -> String: return str(js.keyName(what)) if js else {"use": "E", "info": "I", "away": "Q", "jump": "Space", "crouch": "C", "run": "Shift", "forward": "W", "back": "S", "left": "A", "right": "D"}.get(what, "")
+func _short() -> bool: return ["forward", "left", "back", "right"].all(func(k: String) -> bool: return key(k).length() == 1)
 
 # ---------------------------------------------------------------- playing on a screen
 
@@ -258,7 +360,7 @@ func sit(eye: Vector3, yaw: float, pitch := 0.0) -> void:
 
 func stand() -> void:
 	if busy or not walker.seated(): return
-	walker.seat = null; fly(Transform3D(Basis.from_euler(Vector3(walker.pitch, walker.yaw, 0)), walker.global_position + Vector3(0, walker.EYE, 0)), 0.45, func() -> void: busy = false; walker.settle(); say())
+	walker.seat = null; fly(Transform3D(Basis.from_euler(Vector3(walker.pitch, walker.yaw, 0)), walker.global_position + Vector3(0, walker.eyes(), 0)), 0.45, func() -> void: busy = false; walker.settle(); say())
 
 # ---------------------------------------------------------------- carrying one thing
 
@@ -275,7 +377,7 @@ func play_held(s: Dictionary, face: Node3D, size: Vector2) -> void:
 ## pose: Transform3D in front of the eyes and size: how large it is drawn there (it is held close, so that it never pokes into a wall);
 ## back: false if it has no place to go back to; away: what Q says; gone: Callable, when it was put back.
 func take(thing: Dictionary) -> bool:
-	if not held.is_empty(): tell("Your hands are full. Press Q first." if not (js and bool(js.touch)) else "Your hands are full."); return false
+	if not held.is_empty(): tell("Your hands are full. Press %s first." % key("away") if not (js and bool(js.touch)) else "Your hands are full."); return false
 	var n: Node3D = thing.node; held = thing; held["id"] = str(thing.get("id", thing.get("kind", ""))); held["from"] = n.get_parent(); held["was"] = n.transform
 	if thing.get("back", true):
 		var spot := Node3D.new(); held.from.add_child(spot); spot.transform = Transform3D(Basis.IDENTITY, n.position); held["spot"] = spot
@@ -341,5 +443,5 @@ func can_move() -> bool: return not busy and (mode == "look" or mode == "free")
 func _on_test(a: Array) -> void:      # used by the tests: put the walker somewhere, or tell what's going on
 	if a.size() in [1, 2]: stand_at(str(a[0]), float(a[1]) if a.size() > 1 else 1.75)
 	if a.size() == 6: walker.set_physics_process(false); walker.global_position = Vector3(float(a[0]), float(a[1]) - walker.EYE, float(a[2])); walker.reset_physics_interpolation(); walker.seat = Vector3(float(a[0]), float(a[1]), float(a[2])); walker.yaw = float(a[3]); walker.pitch = float(a[4])      # only the eyes, anywhere: for pictures
-	elif a.size() >= 4: walker.set_physics_process(true); walker.seat = null; walker.global_position = Vector3(float(a[0]), float(a[1]), float(a[2])); walker.velocity = Vector3.ZERO; walker.yaw = float(a[3]); walker.pitch = float(a[4]) if a.size() > 4 else 0.0
-	var p := walker.global_position; js.told(JSON.stringify({"x": p.x, "y": p.y, "z": p.z, "yaw": walker.yaw, "floor": walker.is_on_floor(), "target": target.get("title", ""), "verb": target.get("verb", ""), "busy": busy, "mode": mode, "cross": _cross.visible, "say": _sub.text, "held": str(held.get("id", "")), "seated": walker.seated(), "zone": here.name if here else ""}))
+	elif a.size() >= 4: walker.set_physics_process(true); walker.seat = null; walker.global_position = Vector3(float(a[0]), float(a[1]), float(a[2])); walker.velocity = Vector3.ZERO; walker.settle(); walker.yaw = float(a[3]); walker.pitch = float(a[4]) if a.size() > 4 else 0.0
+	var p := walker.global_position; js.told(JSON.stringify({"x": p.x, "y": p.y, "z": p.z, "yaw": walker.yaw, "floor": walker.is_on_floor(), "target": target.get("title", ""), "verb": target.get("verb", ""), "busy": busy, "mode": mode, "cross": _cross.visible, "say": _sub.text, "held": str(held.get("id", "")), "seated": walker.seated(), "low": walker.crouched, "eyes": walker.cam.global_position.y, "zone": here.name if here else "", "coming": _coming.size() + _work.size(), "sharp": SHARP[_sharp], "draws": Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)}))

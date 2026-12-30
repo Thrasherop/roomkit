@@ -1,23 +1,24 @@
 # Room kit
 
-What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.9.2.
+What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.10.0.
 
 - `web/kit.js` the page's side: cursor, menu, loading, information, sound, touch controls
 - `web/room.js` starts a Godot room in a page and connects it; `web/live.js` shows a light game running on a screen
+- `web/shaders.js` spares visitors most of the time Godot spends on compiling shaders; every room's page loads it **before** Godot's own script
 - `web/game.js` goes into every game's page; `web/kit.css` how it all looks
-- `godot/` the room's side: `host.gd` (rooms, prompts, light), `walker.gd` (walking, jumping, riding), `build.gd` (models, lettering, solid things), `ride.gd` (a pair of escalators any room can use)
+- `godot/` the room's side: `host.gd` (rooms, prompts, light), `walker.gd` (walking, jumping, crouching, riding), `join.gd` (draws the fixed parts of a room as a few big ones), `build.gd` (models, lettering, solid things), `ride.gd` (a pair of escalators any room can use)
 
 ## Using it in a project
 
 It's a package, but not on npm: a project names a release here in its `package.json`, and its `package-lock.json` fixes the exact commit.
 
 ```json
-"dependencies": { "roomkit": "github:Thrasherop/roomkit#v1.9.2" },
+"dependencies": { "roomkit": "github:Thrasherop/roomkit#v1.10.0" },
 "scripts": { "postinstall": "roomkit", "kit": "roomkit" }
 ```
 
 - **`npm ci`** fetches it and puts it into `site/kit` and `room/kit`. Both are git-ignored: change the kit here, never there.
-- **Moving to another version:** `npm install github:Thrasherop/roomkit#v1.10.0`, then build and check. Each project does that when it's ready.
+- **Moving to another version:** `npm install github:Thrasherop/roomkit#v1.11.0`, then build and check. Each project does that when it's ready.
 - **Trying changes before a release:** `npm run kit -- ../roomkit` in the project. From then on every build there takes that folder, and says so. `npm run kit -- released` goes back. An image is always built from the release.
 
 **A new release:** change the number in `VERSION`, `package.json`, `web/kit.js`, `web/game.js` and above, commit, then `git tag -a v<version> -m <version>` and push the tag. Never move a tag: the lock files name its commit.
@@ -49,14 +50,40 @@ Browsers let go of the mouse on Esc and when the window changes, and refuse it f
 
 `node tests/cursor.mjs <room> <screen that captures the mouse> <screen that doesn't>` walks through 41 changes between these.
 
+## The keys
+
+The page listens to the keyboard itself, for the whole window, and the walker only asks which keys are down (`room.keys`). Godot can't be relied on for that: it hears nothing while something else has the focus, so a key let go of then stayed down for it. Everything counts as let go when the window loses the focus or something opens.
+
+Visitors choose their own keys in the Esc menu. Two actions can't share one: they change places, and it says so. Keys that belong to the browser are refused, and so are the ones a page names in `roomKeys` because one of its rooms uses them for something of its own. In prompts, write `host.key("use")` instead of "E"; in a page's `keys`, write the name of the action (`['use', 'play, sit, take']`).
+
+| | standard | |
+|---|---|---|
+| forward, back, left, right | W S A D | the arrow keys always work too |
+| run, jump, crouch | Shift, Space, C | |
+| use, away, info | E, Q, I | |
+
+`node tests/keys.mjs <room>` lets go of keys in every awkward moment and looks whether one keeps walking.
+
+## Keeping it fast
+
+What makes a room slow in a browser is not what it looks like but how many things are drawn, and what makes it stutter is shaders being compiled when something is first seen. The kit takes care of both:
+
+- **Fixed parts are joined.** After `build()` all plain-coloured parts of a room become a few big ones. So **mark whatever moves, changes colour, is carried or disappears: `Build.moves(node)`**. Forgotten ones are seen twice. A project's test can use everything in a room and look whether a joined part changed, see the mall's `tests/joined.gd`.
+- **A piece can have 8 lamps on it at most,** so pieces are 9 m large. A room with few lamps asks for larger ones: `set_meta("joins", Vector3(40, 40, 20))`. The same metadata on a node inside a room joins that node's parts by themselves, for something that is hidden as a whole.
+- **A room is shown when it's ready.** `add_zone(room, place, data, then)` joins it and has its shaders made, a little in every frame, and calls `then` when it can be seen.
+- **A coarser picture on slow computers.** If a frame takes over 20 ms, the 3D picture gets coarser step by step, as long as that helps. Lettering stays sharp. Screens with twice the pixels (Retina) begin at 70%.
+
 ## Using things
 
 - **Sitting:** `host.add_seat(node, [places on the seat], { both_sides, title })`. Only the eyes sit down, so nobody gets stuck. Walking, jumping or E stands up.
 - **Carrying:** `host.take({ node, kind, title, verb, act, pose, size })` puts one thing into the visitor's hand. E uses it, Q puts it back, and so does E at its place. Any target can accept it with `takes: [kind]`, `take_verb` and `take_act`; `host.let_go()` hands it over. `host.play_held({ id }, face, size)` opens a station's page on it, and `js.save(id)` gives the visitor the `file` of a station. It stays in the hand from room to room.
 - **What E does:** first a target that accepts what you carry, then what you look at, then the thing in your hand, then standing up. On a phone the button follows the same order.
-- **Lamps:** `Build.relight(node, "glow_a", on)`. **Noises:** `host.sound("ding", node)`; they are made in `sounds.gd` and silent when the music is off.
+- **Railings:** `Build.rail(self, foot, size)`. Who walks into one is stopped, who jumps gets over it.
+- **Lamps:** `Build.relight(node, "glow_a", on)`, on a node marked with `Build.moves()`. **Noises:** `host.sound("ding", node)`; they are made in `sounds.gd` and silent when the music is off.
 
 ## For a game
+
+When someone leaves a game, the kit calls `window.roomkitSave()` in its page, if there is one, and waits up to 2.5 seconds for the promise it returns. A game that saves only now and then writes down the last score there.
 
 A game needs to know nothing. It gets its own saves, a loading screen, F8, and a working Quit button. If it wants more, `window.roomkit` offers:
 

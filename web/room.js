@@ -14,14 +14,14 @@ window.RoomStation = (s, base) => { const full = (p) => p && new URL(p, base).hr
 window.RoomPage = async (o) => {
   const canvas = document.getElementById('canvas'), load = document.getElementById('load'), bar = load.querySelector('progress'), msg = load.querySelector('[role=status]');
   const fail = (e) => { console.error(e); bar.hidden = true; msg.textContent = `The 3D room couldn't start. ${e?.message ?? e}`; };
-  const live = window.RoomLive?.(), kit = RoomKit({ canvas, title: o.title, menu: o.menu, keys: o.keys, home: o.home, root: o.root, onFrame: (id, c) => live?.upload(c) });
+  const live = window.RoomLive?.(), kit = RoomKit({ canvas, title: o.title, menu: o.menu, keys: o.keys, roomKeys: o.roomKeys, home: o.home, root: o.root, onFrame: (id, c) => live?.upload(c) });
   const engine = new Engine(o.config), noop = () => {};
   const room = window.room = {
     text: JSON.stringify(o.data ?? {}), touch: kit.touch, density: devicePixelRatio || 1, spot: o.spot ?? '', inside: o.inside ?? '', started: 0, kit, stations: o.stations ?? {},
-    get quiet() { return kit.sound.muted; }, get speed() { return kit.settings.speed; }, get stickX() { return kit.stick?.x ?? 0; }, get stickY() { return kit.stick?.y ?? 0; },
-    onMode: noop, onLeft: noop, onCovered: noop, onUse: noop, onJump: noop, onPack: noop, onLoading: noop, onChosen: noop, onHome: noop, onTest: noop, zone: '',
+    get quiet() { return kit.sound.muted; }, get speed() { return kit.settings.speed; }, get keys() { return kit.keys.bits(); }, keyName: (a) => kit.keys.name(a), get stickX() { return kit.stick?.x ?? 0; }, get stickY() { return kit.stick?.y ?? 0; },
+    onMode: noop, onLeft: noop, onCovered: noop, onUse: noop, onJump: noop, onKey: noop, onKeys: noop, onPack: noop, onLoading: noop, onChosen: noop, onHome: noop, onTest: noop, zone: '',
     entered(z) { room.zone = z; if (o.home && !o.home.always) kit.setAway(z !== o.home.zone); o.onZone?.(z); },
-    ready() { load.style.opacity = 0; setTimeout(() => { load.hidden = true; }, 400); room.started = performance.now(); kit.onMode = (m, w) => room.onMode(m, w); kit.onLeft = () => room.onLeft(); kit.onCovered = () => room.onCovered(); kit.onUse = () => room.onUse(); kit.onJump = () => room.onJump(); room.onMode(kit.mode, false); canvas.focus(); if (o.music) kit.music(o.music); o.onReady?.(room, engine); },
+    ready() { load.style.opacity = 0; setTimeout(() => { load.hidden = true; }, 400); room.started = performance.now(); kit.onMode = (m, w) => room.onMode(m, w); kit.onLeft = () => room.onLeft(); kit.onCovered = () => room.onCovered(); kit.onUse = () => room.onUse(); kit.onJump = () => room.onJump(); kit.keys.onAction = (a) => room.onKey(a); kit.keys.onChange = () => room.onKeys(); room.onMode(kit.mode, false); canvas.focus(); if (o.music) kit.music(o.music); o.onReady?.(room, engine); },
     prompt(t) { kit.prompt(t); },
     prepare(id) { live?.stop(); room.now = room.stations[id]; kit.prepare(room.now); }, open(x, y, w, h) { kit.open(room.now, { x, y, w, h }); },
     info(id) { kit.info(room.stations[id]?.about); }, warm(id) { kit.warm(room.stations[id]); }, live(id) { live?.show(id && room.stations[id]); },
