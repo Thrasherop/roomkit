@@ -1,6 +1,6 @@
 # Room kit
 
-What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.9.0.
+What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.9.2.
 
 - `web/kit.js` the page's side: cursor, menu, loading, information, sound, touch controls
 - `web/room.js` starts a Godot room in a page and connects it; `web/live.js` shows a light game running on a screen
@@ -12,7 +12,7 @@ What every 3D room and every game in the mall shares: one cursor, one Esc menu, 
 It's a package, but not on npm: a project names a release here in its `package.json`, and its `package-lock.json` fixes the exact commit.
 
 ```json
-"dependencies": { "roomkit": "github:Thrasherop/roomkit#v1.9.0" },
+"dependencies": { "roomkit": "github:Thrasherop/roomkit#v1.9.2" },
 "scripts": { "postinstall": "roomkit", "kit": "roomkit" }
 ```
 
@@ -42,7 +42,7 @@ There is always exactly one mode, and it alone decides who has the mouse.
 Browsers let go of the mouse on Esc and when the window changes, and refuse it for about a second after Esc. So "look" begins only when the browser reports the capture and ends the moment it reports the release, whatever the cause. A click during that second is remembered and tried again. If the mouse was lost without anyone asking for it (another window took over), the next walking key takes it back too.
 
 - **Esc** opens the menu in a room. In a game it belongs to the game.
-- **F8** leaves a game, and so does the bar at the top. The bar steps aside while a game holds the mouse and is back as soon as the cursor is free.
+- **F8** leaves a game, and so does the bar at the top. The bar shows for six seconds and then steps aside, so that nothing of the game lies under it. The mouse at the top edge or Esc bring it back, and so does a game that lets go of the mouse. With touch a small button stays, as there is no F8.
 - **The browser's own keys** (F5, F11, F12, and anything with Ctrl, Alt or Cmd) stay the browser's, also while a room holds the mouse.
 - **A click never opens anything.** It only takes the mouse.
 - **"Back to the mall"** is in the corner, in the menu and on the bar whenever you are somewhere else.

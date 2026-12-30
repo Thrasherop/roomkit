@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## A floor that carries (an escalator) has the metadata "carry", a velocity in its own space.
 
 const EYE := 1.62
+const HIGH := 1.77                  # the eyes need 14 cm above them, or a jump under a low lintel looks through it (see cam.near)
 const WALK := 3.6
 const RUN := 6.2
 const JUMP := 4.6
@@ -20,7 +21,7 @@ var _want_jump := 0.0
 var _last_floor := 0.0
 
 func _ready() -> void:
-	var c := CollisionShape3D.new(); var s := CapsuleShape3D.new(); s.radius = 0.3; s.height = 1.7; c.shape = s; c.position.y = 0.85; add_child(c)
+	var c := CollisionShape3D.new(); var s := CapsuleShape3D.new(); s.radius = 0.3; s.height = HIGH; c.shape = s; c.position.y = HIGH * 0.5; add_child(c)
 	floor_max_angle = deg_to_rad(46); floor_snap_length = 0.35; platform_on_leave = PLATFORM_ON_LEAVE_ADD_VELOCITY
 	cam = Camera3D.new(); cam.fov = 68; cam.near = 0.08; cam.far = 110; cam.top_level = true; add_child(cam); cam.make_current()
 
