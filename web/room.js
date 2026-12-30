@@ -22,7 +22,7 @@ window.RoomPage = async (o) => {
     onMode: noop, onLeft: noop, onCovered: noop, onUse: noop, onJump: noop, onKey: noop, onKeys: noop, onPack: noop, onLoading: noop, onChosen: noop, onHome: noop, onTest: noop, zone: '',
     entered(z) { room.zone = z; if (o.home && !o.home.always) kit.setAway(z !== o.home.zone); o.onZone?.(z); },
     ready() { load.style.opacity = 0; setTimeout(() => { load.hidden = true; }, 400); room.started = performance.now(); kit.onMode = (m, w) => room.onMode(m, w); kit.onLeft = () => room.onLeft(); kit.onCovered = () => room.onCovered(); kit.onUse = () => room.onUse(); kit.onJump = () => room.onJump(); kit.keys.onAction = (a) => room.onKey(a); kit.keys.onChange = () => room.onKeys(); room.onMode(kit.mode, false); canvas.focus(); if (o.music) kit.music(o.music); o.onReady?.(room, engine); },
-    prompt(t) { kit.prompt(t); },
+    prompt(t) { kit.prompt(t); }, second(t) { kit.second(t); },
     prepare(id) { live?.stop(); room.now = room.stations[id]; kit.prepare(room.now); }, open(x, y, w, h) { kit.open(room.now, { x, y, w, h }); },
     info(id) { kit.info(room.stations[id]?.about); }, warm(id) { kit.warm(room.stations[id]); }, live(id) { live?.show(id && room.stations[id]); },
     save(id) { const s = room.stations[id]; if (s?.file) RoomKit.h('a', { href: s.file, download: s.file.split('/').pop() }).click(); },      // a file that goes with a station, for taking home

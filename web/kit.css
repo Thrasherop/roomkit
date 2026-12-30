@@ -25,7 +25,8 @@
 .rk-body form{display:grid;gap:10px}.rk-body form .rk-row{gap:10px;flex-wrap:wrap}.rk-warn{background:#7a5a10;border-radius:8px;padding:10px 14px}
 .rk-list{display:grid;gap:7px;margin-top:10px}.rk-list h3{margin:12px 0 0;font-size:15px;color:var(--d)}#roomkit .rk-list button{text-align:left}.rk-list small{display:block;font-weight:400;color:var(--d);margin-top:2px}
 .rk-keylist button{display:flex;justify-content:space-between;gap:16px}.rk-keylist kbd{font:600 14px system-ui,sans-serif;padding:1px 9px;border:1px solid #ffffff50;border-radius:5px}#roomkit .rk-keylist [aria-pressed=true]{outline:3px solid var(--b)}.rk-pick .rk-body>.rk-row{margin-top:16px;gap:10px}
-#roomkit .rk-low{position:absolute;right:114px;bottom:32px;touch-action:manipulation;border-radius:20px}#roomkit .rk-low[aria-pressed=true]{background:var(--b);color:var(--c)}
+#roomkit .rk-low{position:absolute;right:114px;bottom:32px;touch-action:manipulation;border-radius:20px}#roomkit .rk-put{position:absolute;right:18px;bottom:186px;touch-action:manipulation}
+#roomkit .rk-low[aria-pressed=true]{background:var(--b);color:var(--c)}
 .rk-lead{font-size:18px}.rk-dim{color:var(--d)}
 .rk-body pre,.rk-part>div{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;max-width:80ch}
 .rk-part{margin:14px 0;padding:12px 14px;border-radius:10px;background:#ffffff0f}.rk-person{background:#ffffff24}.rk-part h4{margin:0 0 6px;font-size:15px;display:flex;gap:12px;justify-content:space-between}.rk-part time{font-weight:400;color:var(--d);font-size:13px}.rk-part summary{cursor:pointer;color:var(--d)}
@@ -42,5 +43,5 @@
 #roomkit .rk-bar button{padding:8px 13px;font-size:14px}.rk-bar:not(.rk-wide) button:not(.rk-out){display:none}.rk-bar:not(.rk-wide){opacity:.55}.rk-bar:hover,.rk-bar:focus-within{opacity:1}.rk-bar.rk-away{transform:translate(-50%,-110%);opacity:0}
 .rk-bar kbd{margin-left:9px;padding:1px 6px;font:600 12px system-ui,sans-serif;border:1px solid #ffffff50;border-radius:4px}
 .rk-stick{position:absolute;left:22px;bottom:26px;width:124px;height:124px;border-radius:50%;background:#ffffff22;border:2px solid #ffffff44;touch-action:none}.rk-stick i{position:absolute;inset:36px;border-radius:50%;background:#ffffffaa}
-#roomkit .rk-use,#roomkit .rk-jump{position:absolute;right:18px;touch-action:manipulation}#roomkit .rk-jump{bottom:32px;width:84px;height:84px;border-radius:50%}#roomkit .rk-use{bottom:132px;background:var(--b);color:var(--c);max-width:52vw}
+#roomkit .rk-use,#roomkit .rk-jump{position:absolute;right:18px;touch-action:manipulation}#roomkit .rk-jump{bottom:32px;width:84px;height:84px;border-radius:50%}#roomkit .rk-use,#roomkit .rk-use:hover{background:var(--b);color:var(--c)}#roomkit .rk-use{bottom:132px;max-width:52vw}
 @media (prefers-reduced-motion:reduce){.rk-grow,.rk-bar{transition:none}}
