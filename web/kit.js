@@ -9,7 +9,7 @@
  *   home: { label: 'Back to the mall', act, always }     one obvious way back; kit.setAway(true) shows it
  */
 (() => {
-  const VERSION = '1.11.0';
+  const VERSION = '1.12.0';
   const h = (tag, attrs = {}, ...kids) => {      // text always goes in as text, never as HTML
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
@@ -263,16 +263,19 @@
     const warmed = new Set(); kit.warm = (s) => { if (!s?.warm || warmed.has(s.id) || navigator.connection?.saveData) return; warmed.add(s.id); for (const u of s.warm) fetch(u, { priority: 'low' }).then((r) => r.arrayBuffer()).catch(() => {}); };
     kit.prepare = (s) => {             // the camera is on its way: start loading now
       kit.station = s; shut(); cursor.release('opening'); sound.set('duck', 0);
-      frame = h('iframe', { title: s.title, allow: 'autoplay; fullscreen; gamepad; clipboard-write', src: s.url }); frame.kitSays = () => {};
+      frame = h('iframe', { title: s.title, allow: 'autoplay; fullscreen; gamepad; clipboard-write' }); frame.kitSays = () => {};
       const bar = h('progress', { max: '1' }), line = h('p', { role: 'status' }, 'Loading…'), spin = h('i', { class: 'rk-spin' }), slow = h('p', { class: 'rk-dim', hidden: true }, 'Still going. The first visit takes the longest.');
       const cover = h('div', { class: 'rk-cover' }, s.cover && h('img', { src: s.cover, alt: '' }), h('div', { class: 'rk-load' }, spin, h('h2', {}, s.title), line, bar, slow));
       layer = h('div', { id: 'rk-game', class: 'rk-hide' }, frame, cover); layer.cover = cover; root.append(layer);
+      // A game's start can hold the page still for seconds. So the sign comes first and is drawn, and only then the game gets its address.
+      const mine = frame; layer.sign = h('div', { class: 'rk-soon', role: 'status' }, h('i', { class: 'rk-spin' }), `Loading ${s.title}…`); root.append(layer.sign);
+      Promise.race([new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))), wait(300)]).then(() => { if (frame === mine) mine.src = s.url; });
       layer.tell = ({ part, text, secs }) => { line.textContent = part != null && part < 1 ? `${text.replace(/[….]+$/, '')} ${Math.round(part * 100)}%` : text; if (part != null) bar.value = part; else bar.removeAttribute('value'); slow.hidden = secs < 9; };
       layer.fail = (msg) => { spin.remove(); bar.remove(); slow.remove(); line.textContent = `This game didn't start. ${msg}`; line.classList.add('rk-bad'); cover.querySelector('.rk-load').append(h('div', { class: 'rk-row' }, h('button', { class: 'rk-main', type: 'button', onclick: () => kit.leave() }, 'Go back'), h('button', { type: 'button', onclick: () => { const r = rect; drop(); kit.prepare(s); kit.open(s, r); } }, 'Try again'))); };
     };
     kit.open = async (s, r) => {
       if (!layer) { kit.onLeft(); return; }          // left again before the camera arrived
-      const me = layer; rect = r; place(me); me.classList.remove('rk-hide'); gameBar(s, me);
+      const me = layer; rect = r; place(me); me.classList.remove('rk-hide'); me.sign.remove(); gameBar(s, me);
       const end = await watch(frame, me.tell, () => layer === me); if (layer !== me) return; if (end.error) { me.fail(end.error); return; }
       me.tell({ part: 1, text: 'Ready' }); await wait(120); if (layer !== me) return;
       me.classList.add('rk-grow'); running = true; place(me); cursor.set('game'); frame.contentWindow.focus(); await wait(560); if (layer !== me) return;
@@ -290,7 +293,7 @@
     }
     // A game may still have something to write down, such as a score from this very moment: window.roomkitSave says when it's done.
     const saving = (f) => { try { return Promise.race([Promise.resolve(f.contentWindow.roomkitSave?.()).catch(() => {}), wait(2500)]); } catch { return null; } };
-    const drop = () => { const f = frame, l = layer; frame = layer = null; running = false; if (!l) return; try { for (const c of f.contentDocument.querySelectorAll('canvas')) (c.getContext('webgl2') ?? c.getContext('webgl'))?.getExtension('WEBGL_lose_context')?.loseContext(); } catch {} l.remove(); };   // give the graphics memory back at once
+    const drop = () => { const f = frame, l = layer; frame = layer = null; running = false; if (!l) return; l.sign.remove(); try { for (const c of f.contentDocument.querySelectorAll('canvas')) (c.getContext('webgl2') ?? c.getContext('webgl'))?.getExtension('WEBGL_lose_context')?.loseContext(); } catch {} l.remove(); };   // give the graphics memory back at once
     kit.leave = async () => {
       if (!layer) return; const me = layer, was = running; shut(); if (document.fullscreenElement) await document.exitFullscreen().catch(() => {}); try { frame.contentDocument.exitPointerLock(); } catch {}
       me.bar?.remove(); const saved = was && saving(frame); kit.onLeft(); if (was) { running = false; me.classList.add('rk-grow'); place(me); await wait(520); await saved; }
