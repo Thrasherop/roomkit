@@ -9,7 +9,7 @@
  *   home: { label: 'Back to the mall', act, always }     one obvious way back; kit.setAway(true) shows it
  */
 (() => {
-  const VERSION = '1.13.0';
+  const VERSION = '1.14.0';
   const h = (tag, attrs = {}, ...kids) => {      // text always goes in as text, never as HTML
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) if (k.startsWith('on')) e[k] = v; else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
@@ -80,7 +80,7 @@
    * so Shift or another layout changes nothing. Everything counts as let go when the window loses the focus or something opens.
    */
   const ACTIONS = { forward: ['KeyW', 'Walk forward', 1], back: ['KeyS', 'Walk back', 2], left: ['KeyA', 'Step left', 4], right: ['KeyD', 'Step right', 8], run: ['ShiftLeft', 'Run', 16], crouch: ['KeyC', 'Crouch', 32],
-    jump: ['Space', 'Jump'], use: ['KeyE', 'Use: play, sit, take'], away: ['KeyQ', 'Put back what you carry'], drop: ['KeyG', 'Put it down on the floor'], info: ['KeyI', 'About it'] };
+    jump: ['Space', 'Jump'], use: ['KeyE', 'Use: play, sit, take'], drop: ['KeyQ', 'Drop what you carry'], away: ['KeyG', 'Put it back where it belongs'], info: ['KeyI', 'About it'] };
   const ALWAYS = { ArrowUp: 1, ArrowDown: 2, ArrowLeft: 64, ArrowRight: 128 }, TWIN = { ShiftRight: 'ShiftLeft', ControlRight: 'ControlLeft', AltRight: 'AltLeft' }, same = (c) => TWIN[c] ?? c;
   const NAMES = { Space: 'Space', ShiftLeft: 'Shift', Enter: 'Enter', NumpadEnter: 'Num Enter', CapsLock: 'Caps Lock', Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'Page Up', PageDown: 'Page Down', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Backquote: '`', Backslash: '\\', Comma: ',', Period: '.', Slash: '/', IntlBackslash: '<' };
   const typing = (e) => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName) || e.target?.isContentEditable;
@@ -181,7 +181,7 @@
     cursor.walks = (c) => keys.walks(c);
     const kit = { version: VERSION, touch, sound, cursor, keys, station: null, onMode() {}, onLeft() {}, onCovered() {}, settings: { speed: store.get('speed', 1) } };
     let layer = null, frame = null, rect = null, running = false, lastPanelFrom = 'free';
-    kit.lacks = new Set(['drop']);      // actions this place doesn't have right now: the menu and the list of keys leave them out
+    kit.lacks = new Set();      // actions this place doesn't have right now: the menu and the list of keys leave them out
     Object.defineProperty(kit, 'mode', { get: () => cursor.mode }); Object.defineProperty(kit, 'running', { get: () => running });
 
     /* the corner: always visible, never needs the room to be ready */
@@ -304,7 +304,7 @@
 
     /* touch: a stick on the left, look on the right, and two buttons */
     if (touch) {
-      const stick = h('div', { class: 'rk-stick' }, h('i')), use = h('button', { type: 'button', class: 'rk-use', hidden: true }), jump = h('button', { type: 'button', class: 'rk-jump' }, 'Jump'), low = h('button', { type: 'button', class: 'rk-low', 'aria-pressed': 'false' }, 'Crouch'), put = h('button', { type: 'button', class: 'rk-put', hidden: true, onclick: () => keys.onAction('drop') }, 'Put down'); root.append(stick, use, jump, low, put); kit.second = (t) => { put.hidden = !t; put.textContent = t; }; low.onclick = () => { keys.toggled ^= ACTIONS.crouch[2]; low.setAttribute('aria-pressed', String(!!keys.toggled)); };
+      const stick = h('div', { class: 'rk-stick' }, h('i')), use = h('button', { type: 'button', class: 'rk-use', hidden: true }), jump = h('button', { type: 'button', class: 'rk-jump' }, 'Jump'), low = h('button', { type: 'button', class: 'rk-low', 'aria-pressed': 'false' }, 'Crouch'), put = h('button', { type: 'button', class: 'rk-put', hidden: true, onclick: () => keys.onAction('drop') }, 'Drop'); root.append(stick, use, jump, low, put); kit.second = (t) => { put.hidden = !t; put.textContent = t; }; low.onclick = () => { keys.toggled ^= ACTIONS.crouch[2]; low.setAttribute('aria-pressed', String(!!keys.toggled)); };
       let id = null, x0 = 0, y0 = 0; const dot = stick.firstChild; kit.stick = { x: 0, y: 0 };
       stick.addEventListener('pointerdown', (e) => { id = e.pointerId; stick.setPointerCapture(id); const r = stick.getBoundingClientRect(); x0 = r.x + r.width / 2; y0 = r.y + r.height / 2; move(e); });
       const move = (e) => { if (e.pointerId !== id) return; const k = 44; let x = (e.clientX - x0) / k, y = (e.clientY - y0) / k; const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; } kit.stick = { x, y }; dot.style.transform = `translate(${x * k}px,${y * k}px)`; }; const end = (e) => { if (e.pointerId === id) { id = null; kit.stick = { x: 0, y: 0 }; dot.style.transform = ''; } };
