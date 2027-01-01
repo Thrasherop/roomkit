@@ -212,15 +212,15 @@ func say() -> void:
 	var o := offer(); var keys: PackedStringArray = []
 	if o.verb != "" and not tap: keys.append(key("use") + "  " + o.verb)
 	if not target.is_empty() and target.get("info") and not tap: keys.append(key("info") + "  About it")
-	if not held.is_empty() and not tap and not held.get("away", "put it back") in [o.verb, ""]: keys.append(key("away") + "  " + held.get("away", "put it back"))      # not when the other key says the same
-	if can_drop() and not tap: keys.append(key("drop") + "  put it down")
+	if lets_go() and not tap: keys.append(key("drop") + "  drop it")
+	if has_home() and not tap and not held.get("away", "put it back") in [o.verb, ""]: keys.append(key("away") + "  " + held.get("away", "put it back"))      # not when the other key says the same
 	if on and not target.is_empty():
 		_hint.text = target.title; _sub.text = "\n".join([told if told != "" else str(target.get("text", "")), "      ".join(keys)]).strip_edges()
 	elif on and (not held.is_empty() or walker.seated()): _sub.text = "\n".join([told, "      ".join(keys)]).strip_edges()
 	elif on and told != "": _sub.text = told
 	elif on and note != "": _sub.text = note
 	elif on and mode == "free" and not tap: _sub.text = "%s to walk, %s to jump, Esc for the menu" % ["".join(["forward", "left", "back", "right"].map(key)) if _short() else " ".join(["forward", "left", "back", "right"].map(key)), key("jump")]      # the page itself says "Click to look around"
-	if js: js.prompt(str(o.verb).capitalize() if on else ""); js.second("Put down" if on and can_drop() else "")
+	if js: js.prompt(str(o.verb).capitalize() if on else ""); js.second("Drop" if on and lets_go() else "")
 
 func _pick() -> void:
 	var cam: Camera3D = walker.cam; var fwd := -cam.global_basis.z; var best := 0.0; var hit := {}
@@ -298,14 +298,14 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if js == null: if ev.physical_keycode in OWN: _act(OWN[ev.physical_keycode]); return      # in a page these come through _on_key: there the visitor chooses them
 	if here and here.has_method("pressed"): here.pressed(ev.physical_keycode)
 
-const OWN := {KEY_E: "use", KEY_I: "info", KEY_Q: "away", KEY_G: "drop", KEY_SPACE: "jump"}
+const OWN := {KEY_E: "use", KEY_I: "info", KEY_G: "away", KEY_Q: "drop", KEY_SPACE: "jump"}
 ## Clicks never use anything: a click only takes the cursor for looking around.
 func _act(what: String) -> void:
 	match what:
 		"use": use()
 		"info": info()
-		"away": if not held.is_empty(): put_back()
-		"drop": if can_drop(): drops.call()
+		"away": if has_home(): put_back()
+		"drop": if lets_go(): drop()
 
 func _on_key(a: Array) -> void:
 	if busy or not (mode == "look" or mode == "free"): return
@@ -313,7 +313,7 @@ func _on_key(a: Array) -> void:
 	else: _act(str(a[0]))
 func _on_keys(_a: Array) -> void: _said = ""; say()
 ## What it says on the key for this, for prompts: use, info, away, jump, crouch, run, forward, back, left, right.
-func key(what: String) -> String: return str(js.keyName(what)) if js else {"use": "E", "info": "I", "away": "Q", "drop": "G", "jump": "Space", "crouch": "C", "run": "Shift", "forward": "W", "back": "S", "left": "A", "right": "D"}.get(what, "")
+func key(what: String) -> String: return str(js.keyName(what)) if js else {"use": "E", "info": "I", "away": "G", "drop": "Q", "jump": "Space", "crouch": "C", "run": "Shift", "forward": "W", "back": "S", "left": "A", "right": "D"}.get(what, "")
 func _short() -> bool: return ["forward", "left", "back", "right"].all(func(k: String) -> bool: return key(k).length() == 1)
 
 # ---------------------------------------------------------------- playing on a screen
@@ -379,10 +379,10 @@ func play_held(s: Dictionary, face: Node3D, size: Vector2) -> void:
 
 ## Puts something into the visitor's hand. `thing`: node; kind (for what `takes` it); title; verb and act (what E does with it, optional);
 ## pose: Transform3D in front of the eyes and size: how large it is drawn there (it is held close, so that it never pokes into a wall);
-## back: false if it has no place to go back to; away: what Q says; gone: Callable, when it was put back;
-## drop: what it is when it lies on a floor that keeps things, see can_drop(); stray: true if it was picked up there.
+## back: false if it has no place to go back to, as something one won or bought; away: what the key for putting it back says; gone: Callable, when
+## it was put back; drop: what it is when it lies on a floor that keeps things, see can_drop(); stray: true if it was picked up there.
 func take(thing: Dictionary) -> bool:
-	if not held.is_empty(): tell("Your hands are full. Press %s first." % key("away") if not (js and bool(js.touch)) else "Your hands are full."); return false
+	if not held.is_empty(): tell("Your hands are full. Press %s first." % key("drop" if lets_go() else "away") if not (js and bool(js.touch)) else "Your hands are full."); return false
 	var n: Node3D = thing.node; held = thing; held["id"] = str(thing.get("id", thing.get("kind", ""))); held["from"] = n.get_parent(); held["was"] = n.transform
 	if thing.get("back", true):
 		var spot := Node3D.new(); held.from.add_child(spot); spot.transform = Transform3D(Basis.IDENTITY, n.position); held["spot"] = spot
@@ -400,12 +400,26 @@ func let_go() -> Node3D:
 ## Can what is held lie on the floor? Its `drop` says what it is then: {"kind": "prize", "variant": 3}.
 func can_drop() -> bool: return drops.is_valid() and held.has("drop")
 
+## Has it a place of its own to go back to? An umbrella and a book have one. What one has won or picked up somewhere hasn't.
+func has_home() -> bool: return not held.is_empty() and not held.get("stray", false) and (held.get("back", true) or held.has("away"))
+
+## Can it simply be let go of? Everything without a place of its own can, and whatever a floor keeps.
+func lets_go() -> bool: return not held.is_empty() and (can_drop() or not has_home())
+
+## Lets go of it. Where the floor keeps things it lies there for others; elsewhere it falls and is gone.
+func drop() -> void:
+	if can_drop(): drops.call(); return
+	var h := held; var n := let_go(); if n == null: return
+	n.reparent(self, true); var t := create_tween(); t.tween_property(n, "global_position", walker.global_position - walker.global_basis.z * 0.4, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN); t.tween_property(n, "scale", n.scale * 0.01, 0.12)
+	t.tween_callback(func() -> void:
+		if h.get("stray", false) or not is_instance_valid(h.from): n.queue_free(); return
+		n.reparent(h.from, false); n.transform = h.was; n.visible = true      # so that there is one again where it came from
+		if h.has("gone"): h.gone.call())
+
 func put_back() -> void:
 	if held.is_empty(): return
 	if held.get("stray", false):      # it came from the floor: there is no place of its own to go back to
-		if can_drop(): drops.call()
-		else: let_go().queue_free()      # and that floor is gone too
-		return
+		drop(); return
 	var h := held; var n := let_go(); n.visible = true
 	if h.has("fold"): h.fold.call()
 	if not is_instance_valid(h.from): n.queue_free(); return
