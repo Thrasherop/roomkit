@@ -1,6 +1,6 @@
 # Room kit
 
-What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.12.1.
+What every 3D room and every game in the mall shares: one cursor, one Esc menu, one loading screen, one way out, one information panel, one volume. Version 1.13.0.
 
 - `web/kit.js` the page's side: cursor, menu, loading, information, sound, touch controls
 - `web/room.js` starts a Godot room in a page and connects it; `web/live.js` shows a light game running on a screen
@@ -13,12 +13,12 @@ What every 3D room and every game in the mall shares: one cursor, one Esc menu, 
 It's a package, but not on npm: a project names a release here in its `package.json`, and its `package-lock.json` fixes the exact commit.
 
 ```json
-"dependencies": { "roomkit": "github:Thrasherop/roomkit#v1.12.1" },
+"dependencies": { "roomkit": "github:Thrasherop/roomkit#v1.13.0" },
 "scripts": { "postinstall": "roomkit", "kit": "roomkit" }
 ```
 
 - **`npm ci`** fetches it and puts it into `site/kit` and `room/kit`. Both are git-ignored: change the kit here, never there.
-- **Moving to another version:** `npm install github:Thrasherop/roomkit#v1.12.1`, then build and check. Each project does that when it's ready.
+- **Moving to another version:** `npm install github:Thrasherop/roomkit#v1.13.0`, then build and check. Each project does that when it's ready.
 - **Trying changes before a release:** `npm run kit -- ../roomkit` in the project. From then on every build there takes that folder, and says so. `npm run kit -- released` goes back. An image is always built from the release.
 
 **A new release:** change the number in `VERSION`, `package.json`, `web/kit.js`, `web/game.js` and above, commit, then `git tag -a v<version> -m <version>` and push the tag. Never move a tag: the lock files name its commit.
@@ -80,6 +80,7 @@ What makes a room slow in a browser is not what it looks like but how many thing
 - **Carrying:** `host.take({ node, kind, title, verb, act, pose, size })` puts one thing into the visitor's hand. E uses it, Q puts it back, and so does E at its place. Any target can accept it with `takes: [kind]`, `take_verb` and `take_act`; `host.let_go()` hands it over. `host.play_held({ id }, face, size)` opens a station's page on it, and `js.save(id)` gives the visitor the `file` of a station. It stays in the hand from room to room.
 - **Putting something down:** a project whose floor keeps things sets `host.drops`, a function that puts down what is held. G (on a phone a button) then offers it for everything with a `drop`: `{ kind, variant }`. `host.makers[kind]` makes one like it again, for whoever comes by later. Without `host.drops` nothing of this shows. The page then also says `kit.lacks.delete('drop')`, so that the menu lists the key.
 - **What E does:** first a target that accepts what you carry, then what you look at, then the thing in your hand, then standing up. On a phone the button follows the same order.
+- **Floors that carry:** a solid part with the metadata `carry`, a velocity in its own space, takes along whoever stands on it. Where the movement differs from place to place, as on a curved escalator, `carry` is a function instead: `(where the feet are, seconds) -> [where the floor takes them, how fast it turns them]`, and `height`, also a function, says how high they stand there, so that the feet follow the curve and not the flat pieces of its shape. `ride.gd` uses the velocity and needs Godot's own physics: with Jolt it carries too slowly.
 - **Railings:** `Build.rail(self, foot, size)`. Who walks into one is stopped, who jumps gets over it.
 - **Lamps:** `Build.relight(node, "glow_a", on)`, on a node marked with `Build.moves()`. **Noises:** `host.sound("ding", node)`; they are made in `sounds.gd` and silent when the music is off.
 
