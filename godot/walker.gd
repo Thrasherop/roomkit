@@ -1,6 +1,8 @@
 extends CharacterBody3D
 ## Room kit: the person walking. Jumps, crouches, stands on slopes, and rides anything that moves.
-## A floor that carries (an escalator) has the metadata "carry", a velocity in its own space.
+## A floor that carries (an escalator) has the metadata "carry": a velocity in its own space, or, where that differs from place to place,
+## a function: (where the feet are, seconds) -> [where the floor takes them in that time, how fast it turns them (radians a second)],
+## and with it "height", also a function: (where the feet are) -> how high they stand there. See escalator.gd.
 
 const EYE := 1.62
 const HIGH := 1.77                  # the eyes need 14 cm above them, or a jump under a low lintel looks through it (see cam.near)
@@ -19,7 +21,9 @@ var spawn := Vector3(0, 0.1, 0)
 var seat: Variant = null              # where the eyes are while sitting; the body waits where it stood
 var _eye := EYE                      # smoothed, so steps and landings don't jolt
 var _drag := -1
+var ridden := false                  # is the floor moving whoever stands on it?
 var _want_jump := 0.0
+var _spin := 0.0                     # how fast the floor turns whoever stands on it, smoothed
 var _last_floor := 0.0
 var crouched := false
 var _shape: CapsuleShape3D
@@ -82,24 +86,33 @@ func _physics_process(dt: float) -> void:
 	if _want_jump > 0.0 and _last_floor > 0.0 and host.can_move(): velocity.y = JUMP; _want_jump = 0.0; _last_floor = 0.0
 	elif not is_on_floor(): velocity.y -= GRAVITY * dt
 	elif velocity.y < 0.0: velocity.y = 0.0
-	var carry := _carry(); var before := global_position.y
+	var carry := _ride(dt); var before := global_position.y
 	if carry.y > 0.0 and Vector2(velocity.x, velocity.z).dot(Vector2(carry.x, carry.z)) < 0.0 and velocity.y <= 0.0: carry *= Vector3(1, 0, 1)      # going down against it: its upward push would only lift you off
-	velocity += carry; move_and_slide(); velocity.x -= carry.x; velocity.z -= carry.z
+	velocity += carry; var stairs: Node3D = _under() if ridden and velocity.y <= 0.0 else null; move_and_slide(); velocity.x -= carry.x; velocity.z -= carry.z
+	if stairs and stairs.has_meta("height") and is_on_floor(): var y: float = (stairs.get_meta("height") as Callable).call(global_position); if absf(y - global_position.y) < 0.08: global_position.y = y      # its shape is made of flat pieces; the feet follow the true curve
 	if is_on_floor() and velocity.y > 0.0 and carry != Vector3.ZERO: velocity.y = 0.0
 	if global_position.y < -6.0: place(spawn, yaw)
 	_was = _now; _now = global_position; if _was.distance_to(_now) > 1.0: _was = _now      # put somewhere else, not walked
-	if is_on_floor() and velocity.y <= 0.0: _eye += clampf(before - global_position.y, -0.3, 0.3) if absf(before - global_position.y) > 0.06 else 0.0
+	if is_on_floor() and velocity.y <= 0.0 and stairs == null: _eye += clampf(before - global_position.y, -0.3, 0.3) if absf(before - global_position.y) > 0.06 else 0.0
 
-func _carry() -> Vector3:
-	if not is_on_floor(): return Vector3.ZERO
+## A floor whose movement differs from place to place takes the visitor along by itself, exactly on its surface: then walking on it is
+## like walking on any slope. The older kind only says its velocity.
+func _ride(dt: float) -> Vector3:
+	var o := _under(); var turn := 0.0; var out := Vector3.ZERO; ridden = o != null and o.has_meta("carry")
+	if ridden:
+		var c: Variant = o.get_meta("carry")
+		if c is Callable: var r: Array = c.call(global_position, dt); ridden = not (r[0] as Vector3).is_equal_approx(global_position); global_position = r[0]; turn = r[1]
+		else: out = o.global_basis.orthonormalized() * (c as Vector3)
+	_spin = lerpf(_spin, turn, 1.0 - exp(-dt * 6.0)); yaw += _spin * dt; return out
+
+func _under() -> Node3D:
+	if not is_on_floor(): return null
 	for i in get_slide_collision_count():
 		var c := get_slide_collision(i); var o := c.get_collider() as Node3D
-		if o and c.get_normal().y > 0.5: return _carried(o)
+		if o and c.get_normal().y > 0.5 and o.has_meta("carry"): return o
 	# Walking downhill one touches the floor only now and then, but stands on it all the same.
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 0.3, 0), global_position + Vector3(0, -0.45, 0), collision_mask, [get_rid()]); var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	return _carried(hit.collider as Node3D) if not hit.is_empty() else Vector3.ZERO
-
-func _carried(o: Node3D) -> Vector3: return o.global_basis.orthonormalized() * (o.get_meta("carry") as Vector3) if o and o.has_meta("carry") else Vector3.ZERO
+	return hit.collider as Node3D if not hit.is_empty() else null
 
 func _process(dt: float) -> void:
 	if not host.busy: _follow(dt)
